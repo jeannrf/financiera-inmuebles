@@ -4,12 +4,12 @@
 |----------|-------|
 | **Código de documento** | `SRS-NUC-01` |
 | **Versión** | `1.0` |
-| **Fecha** | 2026-11-25 |
+| **Fecha** | 2026-11-30 |
 | **Issue asociada** | `FIN-04` (`FIN-4`) |
-| **Estado** | Aprobado para diseño de detalle y desarrollo (sujeto a confirmaciones acotadas en Apéndice D) |
+| **Estado** | En revisión por el equipo (Borrador v1.0 sujeto a aprobación en PR y confirmaciones del Apéndice D) |
 | **Estándar de referencia** | Adaptado de IEEE Std 830 / ISO/IEC/IEEE 29148 |
 | **Ámbito** | Capa 1 (Núcleo SaaS Transversal siempre activo) y contratos de extensión con Capas 2 a 5 |
-| **Fuentes consolidadas** | [Análisis general](../01-analisis-negocio/00-README.md), [Arquitectura general](../04-arquitectura/README.md), [Cierre Ronda 2 piloto](../../clientes/cliente-piloto/05-cuestionario-ronda2-cierre.md) y Guía del núcleo (v0.1) |
+| **Fuentes consolidadas** | [Análisis general](../01-analisis-negocio/00-README.md), [Arquitectura general](../04-arquitectura/README.md) y [Cierre Ronda 2 piloto](../../clientes/cliente-piloto/05-cuestionario-ronda2-cierre.md) |
 
 ---
 
@@ -26,7 +26,7 @@
 - [Apéndice A. Modelo de Dominio Conceptual, Decisiones, Reglas, Invariantes y Glosario](#apéndice-a-modelo-de-dominio-conceptual-decisiones-reglas-invariantes-y-glosario)
 - [Apéndice B. Matriz de Trazabilidad](#apéndice-b-matriz-de-trazabilidad)
 - [Apéndice C. Escenarios de Validación y Criterios de Aceptación](#apéndice-c-escenarios-de-validación-y-criterios-de-aceptación)
-- [Apéndice D. Resolución de Inconsistencias (§15 de la Guía) y Temas Pendientes Acotados](#apéndice-d-resolución-de-inconsistencias-15-de-la-guía-y-temas-pendientes-acotados)
+- [Apéndice D. Decisiones de Conciliación del Análisis y Temas Pendientes Acotados](#apéndice-d-decisiones-de-conciliación-del-análisis-y-temas-pendientes-acotados)
 
 ---
 
@@ -350,10 +350,10 @@ flowchart TB
     end
 
     subgraph ServEquipo["Servidores operados por el equipo"]
-        API["Backend único — Monolito Modular\nAPI REST + RBAC servidor + Bus de eventos"]
-        PG["PostgreSQL 16+\nMulti-tenant con organizacion_id + FORCE RLS"]
+        API["Backend único — Monolito Modular\nAPI REST + RBAC servidor + Worker Outbox"]
+        PG["PostgreSQL 16+\nMulti-tenant con organizacion_id + FORCE RLS + Outbox"]
         FS["Almacenamiento privado de archivos\nDocumentos y PDFs con hash SHA-256"]
-        JOB["Planificador diario\nEjecución idempotente K7 y E6"]
+        JOB["Planificador diario\nEjecución idempotente por Org (SET LOCAL)"]
     end
 
     MAIL["Servicio SMTP saliente"]
@@ -372,13 +372,13 @@ flowchart TB
 flowchart TB
     UI["Interfaz Web Única (SPA / SSR responsiva)"]
     API["Capa de API (Autenticación + Permisos RBAC en servidor)"]
-    BUS["Bus de eventos en proceso (Post-commit)"]
+    BUS["Outbox Transaccional (nuc_outbox_evento) + Despachador"]
     NUC["nucleo/ (K1 a K9)"]
     MOT["motores/ (ej. cobro-recurrente)"]
     PAQ["paquetes/ (ej. c1-activos)"]
     MOD["modulos/ (ej. inversiones)"]
-    DAL["Capa de acceso a datos\nInyección obligatoria de app.organizacion_id"]
-    PG["PostgreSQL + RLS (tablas nuc_, mcr_, c1_, inv_)"]
+    DAL["Capa de acceso a datos\nSET LOCAL app.organizacion_id por transacción"]
+    PG["PostgreSQL + FORCE RLS (tablas nuc_, mcr_, c1_, inv_)"]
 
     UI --> API
     API --> NUC
@@ -451,7 +451,10 @@ No se requiere hardware propietario. En Etapas 1–2 basta cualquier computador 
 
 - Todo tráfico cliente-servidor operará exclusivamente sobre **HTTPS (TLS 1.2 o superior)** con redirección forzada desde HTTP.
 - Las sesiones HTTP emplearán cookies seguras (`HttpOnly`, `Secure`, `SameSite=Lax`) o tokens rotativos gestionados en servidor con expiración configurable.
-- Toda petición autenticada resuelve `usuario_id`, `organizacion_id` y `negocio_id` en el middleware de API antes de abrir transacción en PostgreSQL, estableciendo la variable de sesión `app.organizacion_id` consumida por las políticas RLS.
+- Toda petición autenticada resuelve `usuario_id`, `organizacion_id` y `negocio_id` en el middleware de API y ejecuta **`SET LOCAL app.organizacion_id = '<uuid>'`** dentro de la transacción SQL de cada petición (garantizando que las conexiones devueltas al *connection pool* nunca retengan contexto de otra organización).
+- Los procesos transversales respetan la misma frontera:
+  - El **Planificador diario (`K7`)** consulta la lista de organizaciones activas mediante un rol de sistema acotado al catálogo de plataforma y luego itera **organización por organización**, abriendo una transacción independiente con `SET LOCAL app.organizacion_id`.
+  - El **Panel interno de administración (`NUC-RF-16`)** opera sobre un rol de base de datos con acceso exclusivo a tablas de catálogo (`nuc_organizacion`, `nuc_negocio`, `nuc_activacion`, `nuc_suscripcion`) y **sin permiso de lectura** sobre tablas financieras ni documentales de clientes.
 
 #### 3.1.5 Interfaces internas: Puntos de Extensión (`E1`–`E7`), Declaraciones (`D1`–`D4`) y Eventos (`NUC-EV-01`–`14`)
 
@@ -465,9 +468,11 @@ El núcleo expone contratos formales implementados por motores (Capa 2), paquete
 | **`E2`** | **Indicador del tablero** | Función `calcular_indicador_meta(negocio_id, periodo) -> IndicadorMeta(etiqueta, valor_actual, objetivo, estado_semaforo, url_detalle)` | Combina `monto cobrado del mes / objetivo` (calculado por `K4` desde `Movimiento`) con el `IndicadorMeta` del paquete en la tarjeta de `K8`. | `c1-activos`: ocupación `unidades ocupadas / alquilables` (verde = 100 %). Sin paquete: variación de clientes activos `> 0`. |
 | **`E3`** | **Condiciones de cierre** | Lista de validadores `validar_cierre(negocio_id, periodo) -> Lista<ResultadoCondicion(codigo, descripcion, aprobado, detalle)>` | Impide `periodo.cerrar` si alguna condición falla (`NUC-I-11`). Un período cerrado nunca se reabre; cualquier cobro posterior de deuda incobrable se imputa en el período abierto actual. | `c1-activos`: cuotas del mes generadas, prorrateos conciliados y recibos pagados. |
 | **`E4`** | **Política de verificación** | Configuración declarada: `modo` (`por_pago` o `por_cierre_de_caja`), `permiso_requerido` (`finanzas.verificar_pago`), `permitir_autoverificacion` (`false` por defecto, `NUC-I-15`) y `arqueo_ciego` (`true` para operadores sin `finanzas.ver_totales`) | Agrupa automáticamente los `Pago`s en `LoteVerificacion` de 1 pago o de turno/día, exige `verificado_por != registrado_por` salvo excepción declarada y oculta totales en arqueo ciego. | `c1-activos` (piloto 1 analista): `por_pago`, `permitir_autoverificacion: true` (auditado); `C4`/`C6`: `por_cierre_de_caja` con arqueo ciego y validación de supervisor. |
-| **`E5`** | **Suscripción a eventos** | Registro de manejadores por `evento_tipo` | Tras confirmar el `COMMIT` de base de datos, despacha el evento al bus en proceso respetando el `organizacion_id` de contexto. | `mcr`/`c1` escuchan `pago.verificado` para actualizar historial del inquilino; `K3` y `K7` escuchan `obligacion.vencida`. |
+| **`E5`** | **Suscripción a eventos** | Registro de manejadores por `evento_tipo` | Persiste el evento en `nuc_outbox_evento` **dentro de la misma transacción SQL** (patrón *Outbox* transaccional) y un despachador confiable lo entrega con reintentos e idempotencia respetando `organizacion_id`. | `mcr`/`c1` escuchan `pago.verificado`; `K3` y `K7` escuchan `obligacion.vencida`. |
 | **`E6`** | **Tareas programadas** | Registro `TrabajoExterno(codigo, cron_diario, handler)` | El planificador diario (`K7`) lo invoca por cada negocio activo con el módulo habilitado y registra resultado/error en `RegistroTrabajo`. | `c1-activos`: recordar toma de lecturas el día 25; `mcr`: alertar contratos por vencer. |
 | **`E7`** | **Criterios de calificación** | Función `evaluar_criterios(organizacion_id, negocio_id, contacto_id) -> PuntajeParcial` | El proyector de calificación combina los eventos financieros acumulados con los criterios de `E7` y los pesos de `K9`, actualizando `CalificacionPago` en `K3` sin ciclos `K3 -> K4`. | `c1-activos`: peso de atraso en cuotas e incidencias de mantenimiento/limpieza. |
+
+> **Alcance de implementación incremental de `E1`–`E7` (realismo de equipo):** todos los contratos se diseñan desde el inicio, pero se implementan únicamente cuando existe un consumidor real: **Etapa 1** implementa `E1`, `E4` (solo modo `por_pago`), `E5` (*Outbox*) y `E6`; **Etapa 2** implementa `E2`, `E3` y `E7`; **Etapa 3+** implementa `E4` en modo `por_cierre_de_caja` cuando exista un cliente `C4`/`C6`.
 
 ##### Declaraciones estáticas de módulo (`D1` a `D4`)
 
@@ -938,13 +943,13 @@ Criterio de aceptación:
 ##### Casos de uso clave de `K4`
 
 - **`NUC-CU-08`: Registrar obligación manual (Etapa 1)** — Dueño o Analista emite `Obligacion` (`por_cobrar` o `por_pagar`) con contacto, concepto, monto `> 0`, moneda, fecha de vencimiento, categoría y centro de costo (`RefRegistro`).
-- **`NUC-CU-09`: Registrar pago con comprobante y aplicaciones (Etapa 1)** — Operador o Dueño selecciona contacto/obligación(es), ingresa monto, fecha real de operación, medio de pago y adjunta archivo de comprobante (`ComprobantePago`). Permite aplicar a 0 (venta directa), 1 o varias obligaciones (parcial o múltiplo). El sistema valida suma de aplicaciones `<= pago.monto` (`NUC-I-02`), calcula hash SHA-256 para advertir si el archivo ya fue subido antes (`C1-RF-30`), y crea el `Pago` en estado `Por verificar` dentro de un `LoteVerificacion` según `E4`.
-- **`NUC-CU-10`: Verificar lote de pagos y generar movimientos (Etapa 1–2)** — Persona con permiso `finanzas.verificar_pago` revisa el comprobante individual (`por_pago`) o el arqueo de turno (`por_cierre_de_caja`, con arqueo ciego si el operador carece de `finanzas.ver_totales`). Al confirmar: (1) valida separación de funciones (`verificado_por != registrado_por`, salvo `E4.permitir_autoverificacion: true`, `NUC-I-15`); (2) exige que el período correspondiente esté `Abierto` (`NUC-I-05`); (3) cambia el lote y sus pagos a `Verificado`; (4) inserta el(los) `Movimiento`(s) de solo inserción en `Cuenta`; (5) actualiza saldo confirmado y estado de cada `Obligacion` aplicada (`Parcial` o `Pagada`); (6) emite `NUC-EV-09` (`pago.verificado`) y `NUC-EV-07` si el saldo llega a cero.
-- **`NUC-CU-11`: Registrar egreso operativo con evaluación de aprobación (Etapa 1–2)** — Operador registra solicitud de gasto con monto, centro de costo y sustento. Para mantener el grafo acíclico (`K6 -> K4`), `K6 Colaboración` evalúa `ReglaAprobacion` y, si aplica (`NUC-RN-15`, en piloto `monto >= 0`), gestiona `SolicitudAprobacion` al `Dueño`; solo tras aprobación (o si el puerto de autorización confirma exención) se invoca a `K4` para registrar la obligación/pago de egreso y generar el `Movimiento`.
-- **`NUC-CU-12`: Gestionar cuentas, transferencias y conciliación (Etapa 2)** — Dueño administra cuentas (`caja`, `banco`, `billetera`, `inversion`), registra transferencias entre cuentas (exactamente 2 movimientos de monto opuesto cuya suma es cero, `NUC-I-08`) y concilia saldos bancarios con extractos.
+- **`NUC-CU-09`: Registrar pago con comprobante, cuenta e imputación (Etapa 1)** — Operador o Dueño selecciona `cuenta_id` (caja/banco destino u origen), contacto, monto, moneda (`tipo_cambio = 1.000000` si coincide con `negocio.moneda_base`, o TC de la operación si difiere), fecha real, medio de pago y `tipo_imputacion` (`aplicacion_obligaciones` | `cobro_directo` | `saldo_a_favor`), adjuntando `ComprobantePago`. En `aplicacion_obligaciones` imputa a `1..*` obligaciones (parcial o múltiplo; todo excedente no aplicado queda marcado explícitamente como `saldo_a_favor` sin confundirse con venta al contado). En `cobro_directo` (venta al contado con `0` aplicaciones) registra obligatoriamente `categoria_id` y `centro_costo_id` en el `Pago`. El sistema valida `Σ aplicaciones <= pago.monto` (`NUC-I-02`), calcula hash SHA-256 para advertir duplicados (`C1-RF-30`) y crea el `Pago` en estado `Por verificar` dentro de un `LoteVerificacion` (`E4`).
+- **`NUC-CU-10`: Verificar lote de pagos y generar movimientos (Etapa 1–2)** — Persona con permiso `finanzas.verificar_pago` revisa el comprobante individual (`por_pago`) o el arqueo de turno (`por_cierre_de_caja`, con arqueo ciego si el operador carece de `finanzas.ver_totales`). Al confirmar: (1) valida separación de funciones (`verificado_por != registrado_por`, salvo `E4.permitir_autoverificacion: true`, `NUC-I-15`); (2) exige que el `Periodo` correspondiente esté `Abierto` (`NUC-I-05`); (3) cambia el lote y sus pagos a `Verificado`; (4) inserta **un `Movimiento` por cada `Aplicacion` verificada** (heredando `categoria_id` y `centro_costo_id` de cada `Obligacion`, enlazado vía `aplicacion_id`, usando `pago.cuenta_id`) — si es `cobro_directo`, inserta `1` `Movimiento` con `categoria_id` y `centro_costo_id` del `Pago`, y si queda excedente `saldo_a_favor`, lo asienta en cuenta como crédito pendiente de aplicación (`clase = saldo_a_favor` sin `categoria_id` hasta aplicarse, o categoría de anticipos si se pacta); (5) actualiza saldo confirmado y estado de cada `Obligacion` aplicada (`Parcial` o `Pagada`); (6) persiste `NUC-EV-09` (`pago.verificado`) y `NUC-EV-07` en `nuc_outbox_evento`.
+- **`NUC-CU-11`: Registrar egreso operativo con evaluación de aprobación (Etapa 1–2)** — Operador registra solicitud de gasto con monto, `categoria_id`, `centro_costo_id` y sustento. Para mantener el grafo acíclico (`K6 -> K4`), `K6 Colaboración` evalúa `ReglaAprobacion` y, si aplica (`NUC-RN-15`, en piloto `monto >= 0`), gestiona `SolicitudAprobacion` al `Dueño`; solo tras aprobación (o si el puerto de autorización confirma exención) se invoca a `K4` para registrar la obligación/pago de egreso y generar el `Movimiento`.
+- **`NUC-CU-12`: Gestionar cuentas, transferencias y conciliación (Etapa 2)** — Dueño administra cuentas (`caja`, `banco`, `billetera`, `inversion`), registra transferencias entre cuentas (exactamente 2 movimientos enlazados por `transferencia_par_id`: en misma moneda suman `0.00`, y entre cuentas de distinta moneda —ej. Caja `PEN` a Banco `USD`— registran el `tipo_cambio` pactado de modo que sus equivalentes en moneda base sumen `0.00`, excluidos del P&L, `NUC-I-08`) y concilia saldos bancarios con extractos.
 - **`NUC-CU-13`: Registrar, aplicar o devolver fondos de terceros (Etapa 2)** — Dueño registra dinero recibido por cuenta ajena (garantía de alquiler, prima de corretaje, gasto suplido) como `FondoTerceros` con clase de movimiento `fondo_terceros` sin categoría de P&L (`NUC-D-09`, `NUC-I-07`), permitiendo luego devolverlo o aplicarlo formalmente a una deuda mediante asiento documentado.
-- **`NUC-CU-14`: Cerrar período mensual definitivo (Etapa 2)** — Dueño solicita el cierre de un `Periodo`. El sistema pasa a `En cierre`, ejecuta reglas del núcleo (sin pagos `Por verificar` del mes) más todas las condiciones `E3` de paquetes activos. Si todas aprueban (`NUC-I-11`), sella `Cerrado` de forma definitiva (`NUC-EV-13`). *Recuperación posterior de incobrable:* si una deuda dada de baja en un mes ya `Cerrado` se cobra en un mes posterior, **no se reabre el período cerrado**; el cobro se registra en el período `Abierto` actual bajo la categoría *"Recuperación de incobrable"* enlazando vía `RefRegistro` a la obligación original (preservando intacto el P&L en base caja del mes cerrado).
-- **`NUC-CU-15`: Consultar P&L en base caja y estado de cuenta (Etapa 2)** — Dueño consulta ingresos y egresos verificados en `Movimiento` (excluyendo `transferencia` y `fondo_terceros`) agrupados por categoría, período, centro de costo o consolidado organizacional (`NUC-D-10`), mostrando en bloque separado el resumen de cuentas por cobrar y por pagar devengadas pendientes.
+- **`NUC-CU-14`: Apertura automática y cierre mensual definitivo de período (Etapa 2)** — El **planificador diario (`K7`)** abre automáticamente el `Periodo` del nuevo mes en estado `Abierto` el día 1 de cada mes por negocio (o se crea bajo demanda al primer movimiento del mes); **pueden coexistir varios períodos en estado `Abierto`** (ej. operar noviembre mientras octubre termina de conciliarse). Cuando el Dueño solicita el cierre de un `Periodo`, el sistema pasa a `En cierre`, ejecuta reglas del núcleo (sin pagos `Por verificar` del mes) más todas las condiciones `E3` de paquetes activos. Si todas aprueban (`NUC-I-11`), sella `Cerrado` de forma definitiva (`NUC-EV-13`). *Recuperación posterior de incobrable:* si una deuda dada de baja en un mes ya `Cerrado` se cobra en un mes posterior, **no se reabre el período cerrado**; el cobro se registra en el período `Abierto` actual bajo la categoría *"Recuperación de incobrable"* enlazando vía `RefRegistro` a la obligación original (preservando intacto el P&L en base caja del mes cerrado).
+- **`NUC-CU-15`: Consultar P&L en base caja y estado de cuenta (Etapa 2)** — Dueño consulta ingresos y egresos verificados en `Movimiento` (excluyendo `transferencia` y `fondo_terceros`) agrupados por categoría, período, `centro_costo_id` o consolidado organizacional en `Organizacion.moneda_consolidacion` (`NUC-D-10`), mostrando en bloque separado el resumen de cuentas por cobrar y por pagar devengadas pendientes.
 
 ##### Diagramas de secuencia de procesos críticos de `K4`
 
@@ -1069,10 +1074,13 @@ Nombre:        Gestión unificada de cuentas por cobrar y cuentas por pagar (`Ob
 Contexto:      K4 Finanzas
 Prioridad:     M          Etapa: 1–2
 Origen:        [MAPEO] + [CONFIRMADO — P8] NUC-D-04, NUC-D-05, NUC-D-06
-Descripción:   Permitir registrar obligaciones `por_cobrar` y `por_pagar` (manuales o vía generador `E1`)
-               y registrar pagos `recibido` o `entregado` con comprobante adjunto, detección de hash duplicado,
-               aplicación a cero, una o varias obligaciones (pagos parciales o acumulados) y verificación
-               humana por lote (`E4`), manteniendo eventuales excedentes como saldo a favor (`NUC-I-03`).
+Descripción:   Permitir registrar obligaciones `por_cobrar` y `por_pagar` (con `categoria_id` y `centro_costo_id`,
+               manuales o vía `E1`) y registrar pagos `recibido` o `entregado` sobre una `cuenta_id` con
+               comprobante adjunto, detección de hash duplicado, `tipo_imputacion` explícito
+               (`aplicacion_obligaciones` | `cobro_directo` | `saldo_a_favor`) y verificación humana (`E4`).
+               Al verificar un pago multi-obligación nace un `Movimiento` por cada `Aplicacion` heredando su
+               categoría y centro de costo; eventuales excedentes quedan como `saldo_a_favor` (`NUC-I-03`).
+               Cuando la moneda coincide con `negocio.moneda_base`, `tipo_cambio = 1.000000`.
 Reglas:        NUC-RN-01, NUC-RN-02, NUC-RN-04, NUC-RN-11
 Invariantes:   NUC-I-02, NUC-I-03, NUC-I-04, NUC-I-05, NUC-I-14, NUC-I-15
 Casos de uso:  NUC-CU-08, NUC-CU-09, NUC-CU-10
@@ -1090,7 +1098,8 @@ Prioridad:     S          Etapa: 2
 Origen:        [MAPEO] NUC-D-07, NUC-D-11
 Descripción:   Permitir definir cuentas de tesorería (`caja`, `banco`, `billetera`, `inversion`) con su
                moneda, consultar saldos calculados desde `Movimiento`, registrar transferencias entre
-               cuentas (pares compensatorios) y ejecutar conciliación periódica contra extractos.
+               cuentas en misma o distinta moneda (pares compensatorios enlazados que cuadran a cero en
+               moneda base con tipo de cambio explícito) y ejecutar conciliación periódica contra extractos.
 Reglas:        NUC-RN-01, NUC-RN-12, NUC-RN-30
 Invariantes:   NUC-I-05, NUC-I-06, NUC-I-08, NUC-I-14
 Casos de uso:  NUC-CU-12
@@ -1367,7 +1376,7 @@ ID:            NUC-RF-41
 Nombre:        Estados del ciclo de vida de tarea y notificación automática al responsable
 Contexto:      K6 Colaboración
 Prioridad:     M          Etapa: 1–2 (Incremento 4)
-Origen:        [CONFIRMADO — PPT cliente] (alineado a modelado en §15 #7)
+Origen:        [CONFIRMADO — PPT cliente] (unificado en conciliación del análisis previo)
 Descripción:   Gestionar el ciclo de estados de toda tarea: `Pendiente`, `En curso`, `Por aprobar`,
                `Cerrada` y `Cancelada` (cuando el asignador o Dueño devuelve/rechaza una entrega en
                revisión, la transición es `Por aprobar -> En curso` con comentario obligatorio).
@@ -1589,7 +1598,10 @@ Criterio de aceptación:
 
 - **`NUC-CU-22`: Visualizar tablero consolidado (*Holding View*) y gráficos de evolución (Etapa 2)**
   - *Actor principal:* Dueño (`finanzas.ver_totales`).
-  - *Flujo principal:* (1) Al iniciar sesión en Etapa 2+, el Dueño accede al Holding View con una tarjeta por `Negocio` activo. (2) Cada tarjeta presenta: (a) monto cobrado en el mes (`Movimiento`s verificados de ingreso) frente al `Objetivo` mensual con porcentaje de avance y semáforo (verde si `>=` lo esperado a la fecha; rojo si está debajo), (b) el indicador de meta propio del paquete vía `E2` (en C1: ocupación `unidades ocupadas / alquilables`, verde solo al `100 %`; genérico: variación neta de clientes activos `> 0`; en módulo Inversiones: rendimiento anualizado porcentual ponderado vs. tasa objetivo anual `[PROPUESTO — decisión interna]`), y (c) enlace directo a cuentas pendientes del negocio. (3) Permite abrir el gráfico comparativo de barras de ingresos, egresos y resultado neto por período y consolidado.
+  - *Flujo principal:* (1) Al iniciar sesión en Etapa 2+, el Dueño accede al Holding View con una tarjeta por `Negocio` activo. (2) Cada tarjeta presenta: (a) monto cobrado en el mes (`Movimiento`s verificados de ingreso) frente al `Objetivo` mensual con porcentaje de avance y semáforo evaluado mediante fórmula determinista:
+    - **Modo por defecto (`mensual`):** `avance % = (cobrado_mes / objetivo_mensual) * 100` — **Verde** si `avance % >= 100 %`; **Rojo** si `avance % < 100 %`.
+    - **Modo proporcional opcional (`proporcional_dias`):** `esperado_a_la_fecha = objetivo_mensual * (dia_actual / dias_del_mes)` — **Verde** si `cobrado_mes >= esperado_a_la_fecha`; **Rojo** si es menor.
+    (b) el indicador de meta propio del paquete vía `E2` (en C1: ocupación `unidades ocupadas / alquilables`, verde solo al `100 %`; genérico: variación neta de clientes activos `> 0`; en módulo Inversiones: rendimiento anualizado porcentual ponderado vs. tasa objetivo anual `[PROPUESTO — decisión interna]`), y (c) enlace directo a cuentas pendientes del negocio. (3) Permite abrir el gráfico comparativo de barras de ingresos, egresos y resultado neto por período y consolidado.
 
 ##### Requerimientos funcionales de `K8`
 
@@ -1601,17 +1613,18 @@ Prioridad:     S          Etapa: 2
 Origen:        [CONFIRMADO — P6 / NUC-Q-26] NUC-P-13, E2
 Descripción:   Mostrar al Dueño una vista consolidada con una tarjeta por negocio que exhiba:
                (1) monto efectivamente cobrado en el mes (base caja) vs. objetivo mensual y semáforo
-               (`avance % = cobrado / objetivo * 100`), (2) indicador de meta provisto por el paquete
-               vía `E2` (ocupación 100 % en C1; crecimiento de clientes en verticales genéricas) y
-               (3) acceso directo al detalle de cuentas por cobrar pendientes y al módulo del negocio.
+               evaluado por defecto al 100 % del objetivo (`avance % = cobrado_mes / objetivo_mensual * 100`,
+               o modo proporcional configurable `objetivo * dia_actual / dias_del_mes`), (2) indicador de
+               meta provisto por el paquete vía `E2` (ocupación 100 % en C1; crecimiento de clientes en
+               verticales genéricas) y (3) acceso directo al detalle de cuentas por cobrar pendientes y al negocio.
 Reglas:        NUC-RN-12, NUC-RN-18, NUC-RN-24, NUC-RN-30
 Invariantes:   NUC-I-01, NUC-I-04, NUC-I-07
 Casos de uso:  NUC-CU-22
 Criterio de aceptación:
-  Dado un negocio inmobiliario con objetivo mensual de `S/ 12,000.00`, `S/ 11,600.00` cobrados verificados
-  y 10 de 11 unidades ocupadas,
+  Dado un negocio inmobiliario evaluado en modo `mensual` con objetivo mensual de `S/ 12,000.00`,
+  `S/ 11,600.00` cobrados verificados y 10 de 11 unidades ocupadas,
   cuando el Dueño abre el tablero,
-  entonces la tarjeta muestra avance `96.67 %` en rojo, ocupación `90.91 %` en rojo con enlace a la unidad libre y cuentas pendientes;
+  entonces la tarjeta muestra avance `96.67 %` en rojo (`< 100 %`), ocupación `90.91 %` en rojo con enlace a la unidad libre y cuentas pendientes;
   si un Analista inicia sesión, esta pantalla y su endpoint le están denegados (`NUC-RN-30`).
 ```
 
@@ -1694,63 +1707,63 @@ Criterio de aceptación:
 
 ### 3.3 Requerimientos No Funcionales (`NUC-RNF-01` a `NUC-RNF-23`)
 
-Agrupados en las 5 categorías normativas del núcleo, cada requerimiento define métricas verificables y método de comprobación:
+Agrupados en las 5 categorías normativas del núcleo, cada requerimiento define **etapa de exigibilidad** (separando lo obligatorio en **Etapa 1 — Piloto** de las exigencias aplicables desde **Etapa 2** o **Etapa 3 / Antes del 1er cliente externo**, ajustado a un equipo de 3 desarrolladores a tiempo parcial), métrica verificable y método de comprobación:
 
 #### 3.3.1 Seguridad y privacidad
 
-| ID | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
-|----|------------------------------------------|------------------|------------------------|
-| **`NUC-RNF-01`** | **Seguridad de acceso y RBAC en servidor:** Contraseñas almacenadas con `Argon2id` (o `bcrypt` factor >= 12); sesiones HTTP con expiración por inactividad y expiración absoluta; toda autorización por acción y ocultamiento de totales (`NUC-RN-30`) se aplica en el servidor. | `100 %` de endpoints privados exigen sesión + permiso; expiración por defecto `<= 8 h` inactividad / `24 h` absoluta; `0` contraseñas en texto claro. | Pruebas de integración en CI invocando cada endpoint sin token, con token expirado y con usuario `Analista` verificando respuesta `HTTP 403` o ausencia de totales. |
-| **`NUC-RNF-02`** | **Privacidad y Ley N.º 29733 (Perú):** Custodia protegida de datos personales (DNI, copias de identidad, boletas laborales, teléfonos). Registro de fecha/medio de consentimiento del titular, URLs no públicas para archivos y restricción por rol. | `0` archivos personales accesibles sin cookie/token autenticado válido; `100 %` de formularios de alta con PII capturan indicador de consentimiento. | Prueba de penetración básica sobre rutas de descarga y revisión legal/funcional de formularios y políticas antes de salida a cliente piloto/externo. |
-| **`NUC-RNF-14`** | **Aislamiento multi-tenant obligatorio con RLS:** Todas las tablas de negocio llevan `organizacion_id NOT NULL` filtrado en la capa de acceso mediante `FORCE ROW LEVEL SECURITY` en PostgreSQL. | `0` fugas cruzadas entre organizaciones incluso omitiendo `WHERE` manual en consultas SQL de aplicación. | Suite automatizada de "fuga multi-tenant" en CI ejecutando consultas cruzadas entre Org A y Org B contra PostgreSQL real (`S01`). |
-| **`NUC-RNF-19`** | **Uso responsable de IA:** El uso de modelos IA (Etapa 3+) requiere consentimiento previo explícito, minimiza/anonimiza datos personales y prohíbe publicar cambios sin revisión y firma humana (`NUC-RN-23`). | `0` registros PII de contrapartes enviados al proveedor IA por defecto; `100 %` de propuestas IA registran usuario aprobador. | Inspección de payloads salientes del adaptador IA en pruebas automatizadas y auditoría de tabla de propuestas. |
-| **`NUC-RNF-21`** | **Sensibilidad declarada por paquete (`D4`):** Los paquetes pueden etiquetar campos o tipos de documento como sensibles (ej. salud, credenciales) aplicando cifrado adicional en reposo y permisos dedicados de lectura. | `100 %` de campos/archivos marcados `D4` cifrados en reposo (AES-256) y ocultos salvo permiso explícito. | Pruebas de lectura con roles estándar y verificación del almacenamiento cifrado en base de datos/disco. |
+| ID | Etapa | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
+|----|:-----:|------------------------------------------|------------------|------------------------|
+| **`NUC-RNF-01`** | **E1** | **Seguridad de acceso y RBAC en servidor:** Contraseñas almacenadas con `Argon2id` (o `bcrypt` factor >= 12); sesiones HTTP con expiración por inactividad y expiración absoluta; toda autorización por acción y ocultamiento de totales (`NUC-RN-30`) se aplica en el servidor. | `100 %` de endpoints privados exigen sesión + permiso; expiración por defecto `<= 8 h` inactividad / `24 h` absoluta; `0` contraseñas en texto claro. | Pruebas de integración en CI invocando cada endpoint sin token, con token expirado y con usuario `Analista` verificando respuesta `HTTP 403` o ausencia de totales. |
+| **`NUC-RNF-02`** | **E1** (revisión legal pre-externo) | **Privacidad y Ley N.º 29733 (Perú):** Custodia protegida de datos personales (DNI, copias de identidad, boletas laborales, teléfonos). Registro de fecha/medio de consentimiento del titular, URLs no públicas para archivos y restricción por rol. | `0` archivos personales accesibles sin cookie/token autenticado válido; `100 %` de formularios de alta con PII capturan indicador de consentimiento. | Prueba sobre rutas de descarga y revisión legal/funcional antes de salida a cliente piloto/externo. |
+| **`NUC-RNF-14`** | **E1** | **Aislamiento multi-tenant obligatorio con RLS:** Todas las tablas de negocio llevan `organizacion_id NOT NULL` filtrado en la capa de acceso mediante `FORCE ROW LEVEL SECURITY` y `SET LOCAL app.organizacion_id` por transacción. | `0` fugas cruzadas entre organizaciones incluso omitiendo `WHERE` manual en consultas SQL o reutilizando conexiones de pool. | Suite automatizada de "fuga multi-tenant" en CI ejecutando consultas cruzadas entre Org A y Org B contra PostgreSQL real (`S01`). |
+| **`NUC-RNF-19`** | **E3+** | **Uso responsable de IA:** El uso de modelos IA requiere consentimiento previo explícito, minimiza/anonimiza datos personales y prohíbe publicar cambios sin revisión y firma humana (`NUC-RN-23`). | `0` registros PII de contrapartes enviados al proveedor IA por defecto; `100 %` de propuestas IA registran usuario aprobador. | Inspección de payloads salientes del adaptador IA en pruebas automatizadas y auditoría de tabla de propuestas. |
+| **`NUC-RNF-21`** | **E3 / Pre-externo C4** | **Sensibilidad declarada por paquete (`D4`):** Los paquetes pueden etiquetar campos o tipos de documento como sensibles (ej. salud, credenciales) aplicando cifrado adicional en reposo y permisos dedicados de lectura. | `100 %` de campos/archivos marcados `D4` cifrados en reposo (AES-256) y ocultos salvo permiso explícito. | Pruebas de lectura con roles estándar y verificación del almacenamiento cifrado en base de datos/disco. |
 
 #### 3.3.2 Integridad y datos
 
-| ID | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
-|----|------------------------------------------|------------------|------------------------|
-| **`NUC-RNF-03`** | **Inmutabilidad histórica y bloqueo de períodos:** Registros históricos de tarifas, movimientos verificados, auditoría y períodos cerrados no admiten edición ni borrado destructivo (`NUC-RN-01`, `NUC-RN-11`). | `0` operaciones `UPDATE` de importe o `DELETE` permitidas sobre `nuc_movimiento` y `Cerrado`; `100 %` de excepciones auditadas. | Pruebas en CI intentando mutar/borrar movimientos verificados o insertar en período cerrado (`S07`) validando rechazo de dominio y trigger SQL. |
-| **`NUC-RNF-10`** | **Precisión aritmética monetaria:** Todos los importes y tipos de cambio emplean tipo decimal exacto (`NUMERIC(14,2)` para montos, `NUMERIC(10,6)` para tipos de cambio/factores), prohibiendo `float`/`double`/`REAL`, con redondeo `HALF_UP` a 2 decimales por moneda. | Error de redondeo acumulado `= 0.00` en sumas, aplicaciones parciales, transferencias y prorrateos. | Pruebas unitarias de aritmética monetaria con casos borde (fracciones periódicas, pagos parciales y conversión PEN/USD). |
-| **`NUC-RNF-20`** | **Portabilidad de datos en formatos abiertos:** El cliente puede exportar íntegramente sus registros estructurados y archivos adjuntos sin bloqueo propietario (`NUC-RF-20`). | Exportación completa en CSV/JSON UTF-8 + archivos originales + manifiesto SHA-256 en `< 60 s` para organizaciones estándar (`<= 500` unidades). | Prueba automatizada de exportación e integridad de hashes sobre dataset sintético. |
-| **`NUC-RNF-22`** | **Retención legal de 10 años:** Toda información con valor contable y tributario (ingresos, egresos, comprobantes, vouchers, reportes fiscales/P&L) se conserva mínimo **10 años** (`conservar_hasta`) y no puede eliminarse físicamente antes de ese plazo, aun tras la baja del negocio (`NUC-RN-29`, `NUC-Q-28`). | `0` registros financieros/tributarios eliminables físicamente antes de `cierre_ejercicio + 10 años`. | Prueba automatizada intentando depuración física en `NUC-P-18` antes de `conservar_hasta` verificando bloqueo a nivel de servicio y BD. |
+| ID | Etapa | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
+|----|:-----:|------------------------------------------|------------------|------------------------|
+| **`NUC-RNF-03`** | **E1** | **Inmutabilidad histórica y bloqueo de períodos:** Registros históricos de tarifas, movimientos verificados, auditoría y períodos cerrados no admiten edición ni borrado destructivo (`NUC-RN-01`, `NUC-RN-11`). | `0` operaciones `UPDATE` de importe o `DELETE` permitidas sobre `nuc_movimiento` y `Cerrado`; `100 %` de excepciones auditadas. | Pruebas en CI intentando mutar/borrar movimientos verificados o insertar en período cerrado (`S07`) validando rechazo de dominio y trigger SQL. |
+| **`NUC-RNF-10`** | **E1** | **Precisión aritmética monetaria:** Todos los importes y tipos de cambio emplean tipo decimal exacto (`NUMERIC(14,2)` para montos, `NUMERIC(10,6)` para tipos de cambio/factores), prohibiendo `float`/`double`/`REAL`, con redondeo `HALF_UP` a 2 decimales por moneda. | Error de redondeo acumulado `= 0.00` en sumas, aplicaciones parciales, transferencias y prorrateos. | Pruebas unitarias de aritmética monetaria con casos borde (fracciones periódicas, pagos parciales y conversión PEN/USD). |
+| **`NUC-RNF-20`** | **E3** (parcial CSV en E2) | **Portabilidad de datos en formatos abiertos:** El cliente puede exportar íntegramente sus registros estructurados y archivos adjuntos sin bloqueo propietario (`NUC-RF-20`). | Exportación completa en CSV/JSON UTF-8 + archivos originales + manifiesto SHA-256 en `< 60 s` para organizaciones estándar (`<= 500` unidades). | Prueba automatizada de exportación e integridad de hashes sobre dataset sintético. |
+| **`NUC-RNF-22`** | **E1** | **Retención legal de 10 años:** Toda información con valor contable y tributario (ingresos, egresos, comprobantes, vouchers, reportes fiscales/P&L) se conserva mínimo **10 años** (`conservar_hasta`) y no puede eliminarse físicamente antes de ese plazo, aun tras la baja del negocio (`NUC-RN-29`, `NUC-Q-28`). | `0` registros financieros/tributarios eliminables físicamente antes de `cierre_ejercicio + 10 años`. | Prueba automatizada intentando depuración física en `NUC-P-18` antes de `conservar_hasta` verificando bloqueo a nivel de servicio y BD. |
 
 #### 3.3.3 Operación
 
-| ID | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
-|----|------------------------------------------|------------------|------------------------|
-| **`NUC-RNF-04`** | **Disponibilidad y respaldos automáticos:** Respaldos automáticos diarios cifrados de PostgreSQL y almacenamiento de archivos hacia copia externa verificada, con procedimiento documentado de restauración. | **RPO `<= 24 h`** (copia diaria automatizada); **RTO `<= 4 h`** para restauración completa; prueba de restauración exitosa al menos **1 vez por trimestre**. | Ejecución programada de job de respaldo con alerta de fallo y simulacro trimestral documentado en entorno staging. |
-| **`NUC-RNF-09`** | **Confiabilidad e idempotencia del planificador:** La ronda diaria (`K7` + `E1` + `E6`) corre automáticamente en el servidor sin requerir sesiones humanas abiertas, registra ejecución por negocio/día y reintenta notificaciones fallidas. | `100 %` de ejecuciones idempotentes (reintento en el mismo día produce `0` obligaciones o alertas duplicadas); hasta `3` reintentos SMTP con backoff. | Pruebas de integración ejecutando el scheduler múltiples veces para la misma fecha lógica y simulando caída SMTP (`S11`). |
-| **`NUC-RNF-17`** | **Equidad de carga entre organizaciones:** Controles de tasa (*rate limiting*), cuotas de almacenamiento y colas por organización en servidores compartidos para que un cliente intensivo no degrade a los demás. | Límite configurable de peticiones por organización/minuto, tamaño de lote de exportación y cuota de archivo, manteniendo `p95 < 2 s` en organizaciones vecinas bajo carga. | Prueba de carga sintética simulando ráfaga en Org A mientras se miden tiempos de respuesta en Org B. |
-| **`NUC-RNF-18`** | **Observabilidad multi-tenant sin exposición de PII:** Logs estructurados, métricas de latencia/error y trazas etiquetadas por `organizacion_id`, `negocio_id` y `correlation_id`, enmascarando nombres, documentos, contraseñas y montos sensibles. | `100 %` de errores 5xx y jobs diarios trazables por `correlation_id`; `0` contraseñas, DNI o vouchers impresos en logs planos. | Revisión automática de logs en pruebas de integración comprobando ausencia de PII y presencia de `organizacion_id`. |
-| **`NUC-RNF-23`** | **Despliegue en servidores operados por el equipo:** La plataforma corre en servidores administrados directamente por el equipo (no en hardware del cliente ni PaaS opaco sin control de datos, `NUC-Q-32`), centralizando respaldos, cron, SMTP y actualizaciones. | `100 %` de componentes desplegables de forma reproducible (contenedores/systemd + IaC/scripts versionados) en servidor Linux administrado por el equipo. | Despliegue reproducible limpio en servidor de pruebas y verificación de arranque de backend, PostgreSQL, scheduler y SMTP. |
+| ID | Etapa | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
+|----|:-----:|------------------------------------------|------------------|------------------------|
+| **`NUC-RNF-04`** | **E1** respaldo · **E2+** simulacros | **Disponibilidad y respaldos automáticos:** Respaldos automáticos diarios cifrados de PostgreSQL y almacenamiento de archivos hacia copia externa verificada, con procedimiento documentado de restauración. | **RPO `<= 24 h`** (copia diaria automatizada desde E1); **RTO `<= 4 h`** y simulacro trimestral documentado desde E2/pre-externos. | Ejecución programada de job de respaldo en E1 con alerta de fallo y simulacro trimestral documentado desde E2. |
+| **`NUC-RNF-09`** | **E1** | **Confiabilidad del planificador y Outbox:** La ronda diaria (`K7` + `E1` + `E6`) corre automáticamente en el servidor; los eventos se guardan en `nuc_outbox_evento` dentro de la misma transacción SQL y se despachan con reintentos e idempotencia. | `100 %` de ejecuciones idempotentes (`0` obligaciones/alertas duplicadas y `0` eventos perdidos tras commit); hasta `3` reintentos SMTP. | Pruebas de integración ejecutando el scheduler múltiples veces y simulando caída tras commit / caída SMTP (`S11`). |
+| **`NUC-RNF-17`** | **Pre-externo (E3)** | **Equidad de carga entre organizaciones:** Controles de tasa (*rate limiting*), cuotas de almacenamiento y colas por organización en servidores compartidos para que un cliente intensivo no degrade a los demás. | Límite configurable de peticiones por organización/minuto y cuota de archivo, manteniendo `p95 < 2 s` en organizaciones vecinas bajo carga. | Prueba de carga sintética simulando ráfaga en Org A mientras se miden tiempos de respuesta en Org B. |
+| **`NUC-RNF-18`** | **E1** básico · **E2** métricas | **Observabilidad multi-tenant sin exposición de PII:** Logs estructurados etiquetados por `organizacion_id`, `negocio_id` y `correlation_id`, enmascarando nombres, documentos, contraseñas y montos sensibles. | `100 %` de errores 5xx y jobs diarios trazables por `correlation_id`; `0` contraseñas, DNI o vouchers impresos en logs planos. | Revisión automática de logs en pruebas de integración comprobando ausencia de PII y presencia de `organizacion_id`. |
+| **`NUC-RNF-23`** | **E1** (Docker/scripts) · **E3** IaC completo | **Despliegue en servidores operados por el equipo:** La plataforma corre en servidores administrados directamente por el equipo (`NUC-Q-32`), centralizando respaldos, cron, SMTP y actualizaciones. | `100 %` de servicios (backend, PostgreSQL, scheduler, SMTP) desplegables de forma reproducible mediante contenedores/scripts versionados en Linux. | Despliegue reproducible limpio en servidor de pruebas verificando arranque integral. |
 
 #### 3.3.4 Producto y evolución
 
-| ID | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
-|----|------------------------------------------|------------------|------------------------|
-| **`NUC-RNF-05`** | **Escalabilidad modular y volumen:** Arquitectura de un solo código base capaz de crecer a N negocios/rubros y soportar cientos de unidades o miles de obligaciones por organización sin rediseñar el esquema. | Degradación `< 15 %` en latencia `p95` al escalar de `50` a `500` unidades/contratos y `10,000` movimientos por organización. | Benchmark con datos sintéticos sobre PostgreSQL paginado e indexado por `(organizacion_id, negocio_id, periodo)`. |
-| **`NUC-RNF-11`** | **Mantenibilidad:** Código fuente versionado en Git con convenciones limpias, cobertura automatizada sobre cálculos financieros, invariantes y reglas críticas, y documentación sincronizada. | Cobertura `>= 85 %` en lógica de dominio de `K4` (saldos, reversas, cierres) y `mcr` (tarifas históricas); pipeline CI verde en cada PR. | Ejecución obligatoria de suite de pruebas y linters en CI antes de cada merge a `main`. |
-| **`NUC-RNF-12`** | **Configurabilidad sin cambios de código:** Impuestos, UIT (uso tributario), umbrales de alertas, tasas de depreciación, objetivos y pesos de calificación viven en `Parametro` (`K9`) y plantillas (`K1`), nunca *hardcodeados*. | `0` constantes tributarias o umbrales de negocio fijos en código fuente; `100 %` leídos desde `K9` según `vigente_desde`. | Inspección de código y pruebas cambiando parámetros entre fechas de vigencia sin reiniciar ni recompilar. |
-| **`NUC-RNF-15`** | **Extensibilidad con frontera unidireccional:** Agregar un motor o paquete de clúster no modifica archivos dentro de `nucleo/`. Las dependencias apuntan únicamente de capas externas hacia el núcleo. | `0` importaciones detectadas desde `nucleo/` hacia `motores/`, `paquetes/` o `modulos/`. | Regla estática automática de dependencias (*architecture/import linter*) ejecutada en CI (`S15`). |
-| **`NUC-RNF-16`** | **Versionado de plantillas y migraciones reversibles:** Toda plantilla y módulo posee versión SemVer; cada negocio registra qué versión ejecuta y las migraciones de esquema permiten rollback controlado. | `100 %` de cambios de esquema DDL con script `up` y `down` probado; `100 %` de negocios con versión trazable en `Activacion`. | Prueba en CI aplicando migración `up`, `down` y re-aplicación `up` en base limpia. |
+| ID | Etapa | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
+|----|:-----:|------------------------------------------|------------------|------------------------|
+| **`NUC-RNF-05`** | **E1** esquema · **E2** benchmark | **Escalabilidad modular y volumen:** Arquitectura de un solo código base capaz de crecer a N negocios/rubros y soportar cientos de unidades o miles de obligaciones por organización sin rediseñar el esquema. | Degradación `< 15 %` en latencia `p95` al escalar de `50` a `500` unidades/contratos y `10,000` movimientos por organización. | Benchmark con datos sintéticos sobre PostgreSQL paginado e indexado por `(organizacion_id, negocio_id, periodo)`. |
+| **`NUC-RNF-11`** | **E1** | **Mantenibilidad:** Código fuente versionado en Git con convenciones limpias, cobertura automatizada sobre la lógica crítica de dominio y documentación sincronizada. | Cobertura `>= 85 %` acotada a lógica crítica de dominio de `K4` (saldos, aplicaciones, reversas, cierres) y `mcr` (tarifas históricas, idempotencia); CI verde en cada PR. | Ejecución obligatoria de suite de pruebas y linters en CI antes de cada merge a `main`. |
+| **`NUC-RNF-12`** | **E1** | **Configurabilidad sin cambios de código:** Impuestos, UIT (uso tributario), umbrales de alertas, tasas de depreciación, objetivos y pesos de calificación viven en `Parametro` (`K9`) y plantillas (`K1`), nunca *hardcodeados*. | `0` constantes tributarias o umbrales de negocio fijos en código fuente; `100 %` leídos desde `K9` según `vigente_desde`. | Inspección de código y pruebas cambiando parámetros entre fechas de vigencia sin reiniciar ni recompilar. |
+| **`NUC-RNF-15`** | **E1** | **Extensibilidad con frontera unidireccional:** Agregar un motor o paquete de clúster no modifica archivos dentro de `nucleo/`. Las dependencias apuntan únicamente de capas externas hacia el núcleo. | `0` importaciones detectadas desde `nucleo/` hacia `motores/`, `paquetes/` o `modulos/`. | Regla estática automática de dependencias (*architecture/import linter*) ejecutada en CI (`S15`). |
+| **`NUC-RNF-16`** | **E2** (migraciones en E1) | **Versionado de plantillas y migraciones reversibles:** Toda plantilla y módulo posee versión SemVer; cada negocio registra qué versión ejecuta y las migraciones de esquema permiten rollback controlado. | `100 %` de cambios de esquema DDL con script `up` y `down` probado; `100 %` de negocios con versión trazable en `Activacion`. | Prueba en CI aplicando migración `up`, `down` y re-aplicación `up` en base limpia. |
 
 #### 3.3.5 Uso y entrega
 
-| ID | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
-|----|------------------------------------------|------------------|------------------------|
-| **`NUC-RNF-06`** | **Usabilidad y simplicidad operativa:** Interfaz intuitiva en español para usuarios no técnicos, formato monetario peruano (`S/` y `US$`) y flujo de cobro con comprobante optimizado. | Flujo estándar de registrar cobro + subir voucher + aplicar a cuota completado en **`<= 3` pasos** y **`<= 60 s`** por usuario piloto entrenado. | Prueba de usabilidad cronometrada sobre prototipo/sistema con usuarios tipo analista y dueño. |
-| **`NUC-RNF-07`** | **Portabilidad Web (E1–E2) y Escritorio (E3+):** Aplicación web responsiva accesible desde navegadores modernos en laptop y celular para el piloto y empresas pequeñas (`NUC-Q-33`); empaquetable como app de escritorio (Electron/Tauri) consumiendo la misma UI y backend para empresas medianas/grandes (`NUC-Q-31` postergado). | Soporte verificado en Chrome/Edge/Firefox/Safari móvil actuales y anchos `360 px`–`1920 px` sin scroll horizontal roto. | Pruebas de visualización responsiva (desktop y móvil) en los flujos de Etapa 1–2. |
-| **`NUC-RNF-08`** | **Rendimiento interactivo:** Carga ágil de vistas operativas principales y tablero con los volúmenes esperados de operación multi-tenant. | Tiempo de respuesta servidor+render **`< 2.0 s` (`p95`)** para listados paginados, tablero Holding View y P&L hasta `50` usuarios concurrentes / `500` unidades. | Pruebas de rendimiento automatizadas sobre base de datos poblada con volumen de referencia. |
-| **`NUC-RNF-13`** | **Almacenamiento de comprobantes y anexos:** Soporte de formatos de imagen (JPG, PNG, WEBP) y PDF para vouchers, DNI y contratos organizados por negocio, contacto/centro de costo y período. | Tamaño máximo por archivo **`10 MB`**; verificación de MIME real (magic bytes) y generación de hash SHA-256 en `< 500 ms`. | Pruebas de subida con archivos válidos de 10 MB, archivos de 10.1 MB rechazados y archivos renombrados inválidos rechazados. |
+| ID | Etapa | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
+|----|:-----:|------------------------------------------|------------------|------------------------|
+| **`NUC-RNF-06`** | **E1** | **Usabilidad y simplicidad operativa:** Interfaz intuitiva en español para usuarios no técnicos, formato monetario peruano (`S/` y `US$`) y flujo de cobro con comprobante optimizado. | Flujo estándar de registrar cobro + subir voucher + aplicar a cuota completado en **`<= 3` pasos** y **`<= 60 s`** por usuario piloto entrenado. | Prueba de usabilidad cronometrada sobre prototipo/sistema con usuarios tipo analista y dueño. |
+| **`NUC-RNF-07`** | **E1** Web · **E3+** Escritorio | **Portabilidad Web (E1–E2) y Escritorio (E3+):** Aplicación web responsiva accesible desde navegadores modernos en laptop y celular para el piloto y empresas pequeñas (`NUC-Q-33`); empaquetable como app de escritorio (Electron/Tauri) para medianas/grandes (`NUC-Q-31` postergado). | Soporte verificado en Chrome/Edge/Firefox/Safari móvil actuales y anchos `360 px`–`1920 px` sin scroll horizontal roto. | Pruebas de visualización responsiva (desktop y móvil) en los flujos de Etapa 1–2. |
+| **`NUC-RNF-08`** | **E1** | **Rendimiento interactivo:** Carga ágil de vistas operativas principales y tablero con los volúmenes esperados de operación multi-tenant. | Tiempo de respuesta servidor+render **`< 2.0 s` (`p95`)** para listados paginados, tablero Holding View y P&L hasta `50` usuarios concurrentes / `500` unidades. | Pruebas de rendimiento automatizadas sobre base de datos poblada con volumen de referencia. |
+| **`NUC-RNF-13`** | **E1** | **Almacenamiento de comprobantes y anexos:** Soporte de formatos de imagen (JPG, PNG, WEBP) y PDF para vouchers, DNI y contratos organizados por negocio, contacto/centro de costo y período. | Tamaño máximo por archivo **`10 MB`**; verificación de MIME real (magic bytes) y generación de hash SHA-256 en `< 500 ms`. | Pruebas de subida con archivos válidos de 10 MB, archivos de 10.1 MB rechazados y archivos renombrados inválidos rechazados. |
 
 ---
 
 ### 3.4 Restricciones de Diseño y Reglas Arquitectónicas
 
-1. **Monolito modular sobre un único código base:** los directorios `nucleo/`, `motores/`, `paquetes/` y `modulos/` conviven en un mismo repositorio y proceso de backend, comunicándose por interfaces públicas explícitas y bus de eventos post-commit.
+1. **Monolito modular sobre un único código base:** los directorios `nucleo/`, `motores/`, `paquetes/` y `modulos/` conviven en un mismo repositorio y proceso de backend, comunicándose por interfaces públicas explícitas y **Outbox transaccional (`nuc_outbox_evento`)** persistido dentro de la misma transacción SQL antes del despacho.
 2. **Nomenclatura en español:** entidades, tablas físicas con prefijo de módulo (`nuc_`, `mcr_`, `c1_`, `inv_`), campos estándar (`organizacion_id`, `negocio_id`, `creado_en`, `vigente_desde`) y mensajes de dominio se escriben en español consistente con el dominio del negocio *(descartando borradores previos en inglés)*.
-3. **Barrera doble de aislamiento multi-tenant:** además del filtro obligatorio en el ORM/repositorio de aplicación, PostgreSQL aplica `ENABLE ROW LEVEL SECURITY` y `FORCE ROW LEVEL SECURITY` en todas las tablas con `organizacion_id`, evaluando `organizacion_id = current_setting('app.organizacion_id')::uuid`.
+3. **Barrera doble de aislamiento multi-tenant (`SET LOCAL` + RLS):** además del filtro obligatorio en el ORM/repositorio de aplicación, PostgreSQL aplica `ENABLE ROW LEVEL SECURITY` y `FORCE ROW LEVEL SECURITY` en todas las tablas con `organizacion_id`, evaluando `organizacion_id = current_setting('app.organizacion_id')::uuid` configurado mediante **`SET LOCAL app.organizacion_id`** en cada transacción (evitando contaminación del *connection pool*). El planificador diario itera organización por organización aplicando `SET LOCAL`, y el panel interno usa un rol restringido exclusivamente a tablas de catálogo.
 4. **Libro mayor de solo inserción (`nuc_movimiento`):** protegido por reglas de servicio y trigger de base de datos que rechazan `UPDATE` de columnas financieras/fechas y `DELETE`. Toda corrección se ejecuta mediante un nuevo registro con `revierte_a` que solo puede referenciarse una vez (`NUC-I-06`).
 5. **Vocabulario genérico en capa 1:** el núcleo prohíbe términos de vertical como `departamento`, `inquilino`, `paciente`, `obra` o `plato` en sus esquemas, endpoints y clases de código; dichos términos viven únicamente en Capa 3 y Capa 4.
 
@@ -1774,6 +1787,7 @@ classDiagram
     class Organizacion {
         +UUID id
         +String nombre
+        +String moneda_consolidacion
         +String estado
         +String suscripcion
     }
@@ -1858,10 +1872,25 @@ classDiagram
 
 ```mermaid
 classDiagram
+    class Categoria {
+        +UUID id
+        +UUID negocio_id
+        +String nombre
+        +String tipo
+    }
+    class CentroCosto {
+        +UUID id
+        +UUID negocio_id
+        +String nombre
+        +String ref_tipo
+        +UUID ref_id
+    }
     class Obligacion {
         +UUID id
         +UUID negocio_id
         +UUID contacto_id
+        +UUID categoria_id
+        +UUID centro_costo_id
         +String sentido
         +String concepto
         +Decimal monto
@@ -1876,8 +1905,12 @@ classDiagram
     class Pago {
         +UUID id
         +UUID negocio_id
+        +UUID cuenta_id
         +UUID contacto_id
         +String sentido
+        +String tipo_imputacion
+        +UUID categoria_id
+        +UUID centro_costo_id
         +Decimal monto
         +String moneda
         +Decimal tipo_cambio
@@ -1886,6 +1919,7 @@ classDiagram
         +String estado
     }
     class Aplicacion {
+        +UUID id
         +UUID pago_id
         +UUID obligacion_id
         +Decimal monto_aplicado
@@ -1920,6 +1954,9 @@ classDiagram
         +String moneda
         +Decimal tipo_cambio
         +UUID categoria_id
+        +UUID centro_costo_id
+        +UUID aplicacion_id
+        +UUID transferencia_par_id
         +UUID revierte_a
         +DateTime creado_en
     }
@@ -1938,8 +1975,14 @@ classDiagram
         +String estado
     }
 
+    Categoria "0..1" --> "*" Obligacion
+    CentroCosto "0..1" --> "*" Obligacion
+    Categoria "0..1" --> "*" Movimiento
+    CentroCosto "0..1" --> "*" Movimiento
+    Cuenta "1" --> "*" Pago
     Obligacion "1" --> "*" Aplicacion
     Pago "1" --> "*" Aplicacion
+    Aplicacion "0..1" --> "0..1" Movimiento : "origina"
     Pago "1" --> "0..*" ComprobantePago
     LoteVerificacion "1" --> "1..*" Pago
     LoteVerificacion "1" --> "0..*" Movimiento
@@ -2100,7 +2143,7 @@ classDiagram
 | **`NUC-I-05`** | Un `Movimiento` solo puede insertarse en un `Periodo` cuyo estado sea `Abierto`. | Validación en servicio de dominio + verificación en BD. |
 | **`NUC-I-06`** | Un `Movimiento` nunca se modifica ni se elimina; puede revertirse **como máximo una vez** (`UNIQUE` parcial sobre `revierte_a`). | Trigger SQL anti-UPDATE/DELETE + índice único en `revierte_a`. |
 | **`NUC-I-07`** | Todo `Movimiento` de clase `fondo_terceros` o `transferencia` tiene `categoria_id IS NULL` y queda excluido del P&L. | `CHECK` en BD + filtro fijo en cálculo de P&L. |
-| **`NUC-I-08`** | Toda transferencia entre cuentas genera exactamente dos `Movimiento`s vinculados cuya suma algebraica en la misma moneda es `0.00`. | Transacción atómica en `NUC-CU-12`. |
+| **`NUC-I-08`** | Toda transferencia entre cuentas genera exactamente dos `Movimiento`s vinculados (`transferencia_par_id`): si comparten moneda, su suma algebraica es `0.00`; si son de distinta moneda (ej. `PEN` ↔ `USD`), sus equivalentes convertidos a la moneda base del negocio con el `tipo_cambio` pactado suman `0.00` (excluidos del P&L). | Transacción atómica en `NUC-CU-12`. |
 | **`NUC-I-09`** | El `responsable_id` de una `Tarea` no puede ejecutar la aprobación de su propio cierre a `Cerrada`. | Validación en servidor (`usuario_actual != tarea.responsable_id`). |
 | **`NUC-I-10`** | El `solicitante_id` de una `SolicitudAprobacion` no puede resolver su propia solicitud. | Validación en servidor (`usuario_actual != solicitud.solicitante_id`). |
 | **`NUC-I-11`** | Un `Periodo` pasa a `Cerrado` únicamente si el 100 % de las validaciones del núcleo y de las extensiones `E3` activas retornan aprobado. | Orquestador transaccional en `NUC-CU-14`. |
@@ -2166,13 +2209,13 @@ classDiagram
 
 ---
 
-## Apéndice D. Resolución de Inconsistencias (§15 de la Guía) y Temas Pendientes Acotados
+## Apéndice D. Decisiones de Conciliación del Análisis y Temas Pendientes Acotados
 
-### D.1 Cierre completo de los 13 puntos de la Sección 15 de la Guía
+### D.1 Decisiones consolidadas a partir de inconsistencias del análisis previo
 
-| # | Tema de §15 | Resolución aplicada en el SRS v1.0 |
-|:-:|-------------|-------------------------------------|
-| **1 ⭐** | Modelado externo aún ausente en `docs/general/03-modelado/` | Se autocontienen en este SRS los contextos `K1`–`K9`, casos de uso `NUC-CU-01`–`24`, diagramas conceptuales, ciclos de vida, contratos `E1`–`E7`/`D1`–`D4`, eventos y escenarios `S01`–`S15`, evitando enlaces rotos mientras `FIN-07` formaliza el ERD físico en `03-modelado/`. |
+| # | Tema conciliado | Resolución aplicada en el SRS v1.0 |
+|:-:|-----------------|-------------------------------------|
+| **1 ⭐** | Modelado físico aún pendiente en `docs/general/03-modelado/` | Se autocontienen en este SRS los contextos `K1`–`K9`, casos de uso `NUC-CU-01`–`24`, diagramas conceptuales, ciclos de vida, contratos `E1`–`E7`/`D1`–`D4`, eventos y escenarios `S01`–`S15`, evitando enlaces rotos mientras `FIN-07` formaliza el ERD físico en `03-modelado/`. |
 | **2 ⭐** | IDs de preguntas duplicados `NUC-Q-31..33` | Se conservan `NUC-Q-31` a `NUC-Q-33` para **despliegue** (según [08-preguntas-abiertas.md](../01-analisis-negocio/08-preguntas-abiertas.md)) y se renumeran las preguntas originadas del modelado como **`NUC-Q-34` a `NUC-Q-39`** (tabla D.2). |
 | **3 ⭐** | Reapertura del período cerrado (`NUC-Q-35` cerrada) | **Cerrada por coherencia con P&L en base caja (`NUC-D-10`):** un período `Cerrado` nunca se reabre (`NUC-I-05`). Si se cobra posteriormente una deuda declarada incobrable, el ingreso se registra en el período `Abierto` actual como *"Recuperación de incobrable"* enlazado por `RefRegistro` a la obligación original, manteniendo intacto el P&L cerrado. |
 | **4** | Colisión de prefijo `INV-` | Invariantes del núcleo renombrados oficialmente a **`NUC-I-01` a `NUC-I-15`**; el prefijo `INV-` queda exclusivo para el módulo `Inversiones y Liquidez`. |
