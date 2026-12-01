@@ -3,7 +3,7 @@
 SaaS de gestión para empresarios con uno o varios negocios: **un solo núcleo** y una **fábrica de software oculta** que
 arma el software de cada negocio a partir de **6 clústeres** de negocios parecidos.
 
-**Empieza por:** [Visión y modelo de negocio](general/01-analisis-negocio/01-vision-y-modelo-de-negocio.md) → [Mapa de clústeres](general/01-analisis-negocio/10-mapa-de-clusters-y-reutilizacion.md) → el clúster que te interese.
+**Empieza por:** [Visión y modelo de negocio](general/01-analisis-negocio/01-vision-y-modelo-de-negocio.md) → [Mapa de clústeres](general/01-analisis-negocio/10-mapa-de-clusters-y-reutilizacion.md) → [Estándar Git, PRs y Linear](general/06-gestion/01-estandar-git-pr-linear.md) → el clúster que te interese.
 
 ## Estructura
 
