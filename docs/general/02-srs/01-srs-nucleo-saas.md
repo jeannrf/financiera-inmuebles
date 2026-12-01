@@ -282,7 +282,11 @@ flowchart TB
     K8 --> K9
 ```
 
-*Regla estructural:* `K4 Finanzas` nunca invoca directamente a `K8 Tablero`; la comunicación hacia `K6`, `K7` y módulos externos ocurre mediante el bus de eventos de dominio (`NUC-EV-01` a `NUC-EV-15`).
+*Regla estructural (estrictamente acíclica):*
+- `K4 Finanzas` nunca invoca directamente a `K8 Tablero` ni importa a `K6 Colaboración`.
+- **Resolución de `K4 ↔ K6` (`NUC-CU-11`):** `K6` orquesta las reglas y solicitudes de aprobación (`ReglaAprobacion` / `SolicitudAprobacion`) y, al aprobarse, invoca el servicio de `K4` para emitir el egreso; `K4` solo expone un puerto/interfaz de verificación previa sin importar `K6`.
+- **Resolución de `K3 ↔ K4` (`NUC-RF-37`):** `K3 Directorio` no consulta tablas de `K4`. `CalificacionPago` se actualiza reactivamente mediante suscripción a eventos de `K4` (`NUC-EV-06`, `NUC-EV-07`, `NUC-EV-09`) y recálculo desacoplado desde el planificador (`K7`).
+- Toda comunicación desde `K4` hacia `K3`, `K6`, `K7` y módulos externos ocurre vía bus de eventos (`NUC-EV-01` a `NUC-EV-14`).
 
 ### 2.5 Actores, roles y matriz de privilegios RBAC
 
@@ -294,7 +298,7 @@ Los permisos se evalúan por **acción granular** (`NUC-D-03`) en el servidor (`
 | **Constructor de la fábrica** | Plataforma | Diseña y versiona motores, paquetes de clúster y plantillas YAML; ejecuta pruebas antes de publicar. |
 | **Soporte humano** | Plataforma → Org | Acompaña al cliente o diagnostica incidencias únicamente mediante `AccesoSoporte` temporal, autorizado por el `Dueño` y auditado (`NUC-RF-19`, `NUC-I-13`). |
 | **Asistente IA (E3+)** | Plataforma | Asiste en clasificación de negocios nuevos y sugerencias; **nunca** publica configuraciones ni altera datos reales sin aprobación humana (`NUC-RN-23`). |
-| **Dueño** | Su `Organizacion` | Administrador completo de sus negocios: configura metas/parámetros, gestiona usuarios y cargos, aprueba egresos/excepciones, cierra períodos (y reabre excepcionalmente), visualiza el Holding View, P&L y auditoría. *(Distinto al Admin. de plataforma).* |
+| **Dueño** | Su `Organizacion` | Administrador completo de sus negocios: configura metas/parámetros, gestiona usuarios y cargos, aprueba egresos/excepciones, cierra períodos, visualiza el Holding View, P&L y auditoría. *(Distinto al Admin. de plataforma).* |
 | **Analista / Operador** | 1..N `Negocio`s | Opera el día a día (contactos, cobros, vouchers, egresos, tareas). Sujeto estricto a `NUC-RN-12` y `NUC-RN-30`: **ve montos individuales operativos, pero jamás sumas, subtotales, saldos bancarios ni utilidades**. |
 | **Contraparte externa** | Externa | Recibe avisos preventivos, recibos PDF o saludos institucionales por correo (o canales futuros); no inicia sesión en Etapa 1–2. |
 | **Planificador diario** | Sistema | Actor técnico automático que dispara a diario las rondas de `K7` y `E6` independientemente de si algún usuario abre la aplicación (`NUC-RNF-09`). |
@@ -311,24 +315,25 @@ Leyenda: `SI` = permitido por defecto · `NO` = prohibido · `CONF` = configurab
 | `usuarios.gestionar_membresias` | `NO` | `AUT` | `SI` | `NO` |
 | `soporte.autorizar_acceso` | `NO` | `NO` | `SI` | `NO` |
 | `contactos.gestionar` | `NO` | `AUT` | `SI` | `SI` |
-| `finanzas.registrar_obligacion` | `NO` | `AUT` | `SI` | `CONF` (`SI` en C1) |
-| `finanzas.registrar_pago` | `NO` | `AUT` | `SI` | `SI` |
-| `finanzas.verificar_pago` | `NO` | `NO` | `SI` | `CONF` (`SI` en C1; `NUC-Q-37`) |
-| `finanzas.registrar_egreso` | `NO` | `AUT` | `SI` | `SI` (con aprobación) |
+| `finanzas.registrar_obligacion` | `NO` | `NO` | `SI` | `CONF` (`SI` en C1) |
+| `finanzas.registrar_pago` | `NO` | `NO` | `SI` | `SI` |
+| `finanzas.verificar_pago` | `NO` | `NO` | `SI` | `CONF` (`SI` en C1 piloto con `permitir_autoverificacion: true`; `NUC-I-15`) |
+| `finanzas.registrar_egreso` | `NO` | `NO` | `SI` | `SI` (aprobación `>= S/ 0` en piloto) |
 | `finanzas.aprobar_egreso` | `NO` | `NO` | `SI` | `NO` |
 | `finanzas.conciliar_y_transferir` | `NO` | `NO` | `SI` | `NO` |
 | `finanzas.revertir_movimiento` | `NO` | `NO` | `SI` | `NO` |
-| `finanzas.ver_totales` (`NUC-RN-30`) | `NO` | `AUT` | `SI` | **`NO` (invariante operativo)** |
+| `finanzas.ver_totales` (`NUC-RN-30`) | `NO` | `AUT` (solo lectura) | `SI` | **`NO` (invariante operativo)** |
 | `periodo.cerrar` | `NO` | `NO` | `SI` | `NO` |
-| `periodo.reabrir` (excepcional) | `NO` | `NO` | `SI` | `NO` |
-| `documentos.adjuntar_y_consultar` | `NO` | `AUT` | `SI` | `SI` (sin sensibles `D4` restringidos) |
+| `documentos.adjuntar_y_consultar` | `NO` | `AUT` (solo lectura) | `SI` | `SI` (sin sensibles `D4` restringidos) |
 | `tareas.asignar_y_ejecutar` | `NO` | `NO` | `SI` | `SI` (`NUC-Q-29`) |
 | `tareas.aprobar_cierre` | `NO` | `NO` | `SI` | `CONF` (solo tareas asignadas por él; nunca propias) |
-| `tablero.ver_holding_y_pl` | `NO` | `NO` | `SI` | **`NO`** |
-| `parametros.configurar` | `NO` | `AUT` | `SI` | `NO` |
+| `tablero.ver_holding_y_pl` | `NO` | `AUT` (solo lectura) | `SI` | **`NO`** |
+| `parametros.configurar` | `NO` | `AUT` (acompañado) | `SI` | `NO` |
 | `auditoria.consultar` | `SI` (solo eventos de plataforma) | `NO` | `SI` (su organización) | `NO` |
 
-> **Regla crítica de ocultamiento de agregados (`NUC-RN-12` y `NUC-RN-30`):** Cuando el usuario autenticado carezca del permiso `finanzas.ver_totales`, la API del servidor **no debe calcular ni devolver** campos totales en la respuesta JSON/HTML, ni filas de sumatoria en tablas, ni pies de totales en exportaciones PDF/Excel, ni contadores globales de recaudación diaria, semanal o mensual.
+> **Regla de privilegio mínimo para `Soporte Humano`:** el acceso temporal autorizado (`AUT`) permite diagnóstico de solo lectura (incluyendo tablero/totales si el dueño lo autoriza) y acompañamiento de configuración, pero **prohíbe registrar, modificar o verificar transacciones financieras en nombre del cliente**.
+>
+> **Regla crítica de ocultamiento de agregados (`NUC-RN-12` y `NUC-RN-30`) y compatibilidad con cierre de caja (`E4`):** Cuando el usuario autenticado carezca del permiso `finanzas.ver_totales`, la API del servidor **no debe calcular ni devolver** campos totales en la respuesta JSON/HTML, ni filas de sumatoria en tablas, ni pies de totales en exportaciones PDF/Excel, ni contadores globales de recaudación. En verticales con política `E4 = por_cierre_de_caja` (`C4`, `C6`), el operador sin `finanzas.ver_totales` ejecuta un **arqueo ciego** (declara el monto físico contado sin ver el total del sistema) y únicamente el supervisor o `Dueño` con `finanzas.ver_totales` visualiza la suma del lote y aprueba el cierre de caja.
 
 ### 2.6 Modelo de despliegue y operación (Ronda 2)
 
@@ -411,7 +416,7 @@ flowchart TB
 2. **Incremento 2 (Directorio y cobranza mínima):** `K3`, `K5`, `K4` básico (`Obligacion`, `Pago`, `ComprobantePago`, `Movimiento`).
 3. **Incremento 3 (Planificación y avisos):** `K7` (bandeja de alertas, correo SMTP, planificador diario) + contrato `E1`/`E6`.
 4. **Incremento 4 (Colaboración y tesorería):** `K4` egresos, aprobación de gastos y cierre parcial; `K6` tareas básicas (`NUC-RF-40`–`42`) y mensajería anclada.
-5. **Incremento 5 (Tablero, cierre integral y consolidación):** `K4` lotes por cierre de caja, fondos de terceros, multimoneda, conciliación y reapertura controlada; `K8` Holding View, P&L y gráficos de evolución.
+5. **Incremento 5 (Tablero, cierre integral y consolidación):** `K4` lotes por cierre de caja (con arqueo ciego), fondos de terceros, multimoneda, conciliación y recuperación de incobrables en período abierto; `K8` Holding View, P&L y gráficos de evolución.
 
 ---
 
@@ -448,7 +453,7 @@ No se requiere hardware propietario. En Etapas 1–2 basta cualquier computador 
 - Las sesiones HTTP emplearán cookies seguras (`HttpOnly`, `Secure`, `SameSite=Lax`) o tokens rotativos gestionados en servidor con expiración configurable.
 - Toda petición autenticada resuelve `usuario_id`, `organizacion_id` y `negocio_id` en el middleware de API antes de abrir transacción en PostgreSQL, estableciendo la variable de sesión `app.organizacion_id` consumida por las políticas RLS.
 
-#### 3.1.5 Interfaces internas: Puntos de Extensión (`E1`–`E7`), Declaraciones (`D1`–`D4`) y Eventos (`NUC-EV-01`–`15`)
+#### 3.1.5 Interfaces internas: Puntos de Extensión (`E1`–`E7`), Declaraciones (`D1`–`D4`) y Eventos (`NUC-EV-01`–`14`)
 
 El núcleo expone contratos formales implementados por motores (Capa 2), paquetes de clúster (Capa 3) o módulos extra:
 
@@ -458,11 +463,11 @@ El núcleo expone contratos formales implementados por motores (Capa 2), paquete
 |:-----:|--------|------------------------------|-----------------------------|----------------------|
 | **`E1`** | **Generador de obligaciones** | Función registrada `generar_obligaciones(negocio_id, fecha_corte) -> Lista<PropuestaObligacion>` | Verifica idempotencia, resuelve `Contacto` y `CentroCosto`, crea `Obligacion` en `K4`, emite `NUC-EV-04`. | `mcr` genera cuotas de alquiler; `c1-activos` genera prorrateos de agua/luz. |
 | **`E2`** | **Indicador del tablero** | Función `calcular_indicador_meta(negocio_id, periodo) -> IndicadorMeta(etiqueta, valor_actual, objetivo, estado_semaforo, url_detalle)` | Combina `monto cobrado del mes / objetivo` (calculado por `K4` desde `Movimiento`) con el `IndicadorMeta` del paquete en la tarjeta de `K8`. | `c1-activos`: ocupación `unidades ocupadas / alquilables` (verde = 100 %). Sin paquete: variación de clientes activos `> 0`. |
-| **`E3`** | **Condiciones de cierre** | Lista de validadores `validar_cierre(negocio_id, periodo) -> Lista<ResultadoCondicion(codigo, descripcion, aprobado, detalle)>` y opcionalmente `autoriza_reapertura(negocio_id, periodo, motivo)` | Impide `periodo.cerrar` si alguna condición falla (`NUC-I-11`). Permite `Cerrado -> Reabierto` solo si una condición autorizada de paquete lo habilita. | `c1-activos`: cuotas del mes generadas, prorrateos conciliados y recibos pagados; reapertura solo por cobro de incobrable (`C1-RN-48`). |
-| **`E4`** | **Política de verificación** | Configuración declarada: `modo` (`por_pago` o `por_cierre_de_caja`) y `permiso_requerido` (`finanzas.verificar_pago`) | Agrupa automáticamente los `Pago`s en `LoteVerificacion` de 1 pago o de turno/día y exige el permiso al resolver el lote. | `c1-activos`: `por_pago`; en piloto, `Dueño` y `Analista` poseen el permiso; `C4`/`C6`: `por_cierre_de_caja`. |
-| **`E5`** | **Suscripción a eventos** | Registro de manejadores por `evento_tipo` | Tras confirmar el `COMMIT` de base de datos, despacha el evento al bus en proceso respetando el `organizacion_id` de contexto. | `mcr`/`c1` escuchan `pago.verificado` para actualizar historial del inquilino; `K7` escucha `obligacion.vencida`. |
+| **`E3`** | **Condiciones de cierre** | Lista de validadores `validar_cierre(negocio_id, periodo) -> Lista<ResultadoCondicion(codigo, descripcion, aprobado, detalle)>` | Impide `periodo.cerrar` si alguna condición falla (`NUC-I-11`). Un período cerrado nunca se reabre; cualquier cobro posterior de deuda incobrable se imputa en el período abierto actual. | `c1-activos`: cuotas del mes generadas, prorrateos conciliados y recibos pagados. |
+| **`E4`** | **Política de verificación** | Configuración declarada: `modo` (`por_pago` o `por_cierre_de_caja`), `permiso_requerido` (`finanzas.verificar_pago`), `permitir_autoverificacion` (`false` por defecto, `NUC-I-15`) y `arqueo_ciego` (`true` para operadores sin `finanzas.ver_totales`) | Agrupa automáticamente los `Pago`s en `LoteVerificacion` de 1 pago o de turno/día, exige `verificado_por != registrado_por` salvo excepción declarada y oculta totales en arqueo ciego. | `c1-activos` (piloto 1 analista): `por_pago`, `permitir_autoverificacion: true` (auditado); `C4`/`C6`: `por_cierre_de_caja` con arqueo ciego y validación de supervisor. |
+| **`E5`** | **Suscripción a eventos** | Registro de manejadores por `evento_tipo` | Tras confirmar el `COMMIT` de base de datos, despacha el evento al bus en proceso respetando el `organizacion_id` de contexto. | `mcr`/`c1` escuchan `pago.verificado` para actualizar historial del inquilino; `K3` y `K7` escuchan `obligacion.vencida`. |
 | **`E6`** | **Tareas programadas** | Registro `TrabajoExterno(codigo, cron_diario, handler)` | El planificador diario (`K7`) lo invoca por cada negocio activo con el módulo habilitado y registra resultado/error en `RegistroTrabajo`. | `c1-activos`: recordar toma de lecturas el día 25; `mcr`: alertar contratos por vencer. |
-| **`E7`** | **Criterios de calificación** | Función `evaluar_criterios(organizacion_id, negocio_id, contacto_id) -> PuntajeParcial` | `K3` pondera los criterios declarados junto con los parámetros configurables en `K9` y recalcula el semáforo (`verde`/`ambar`/`rojo`). | `c1-activos`: peso de atraso en cuotas e incidencias de mantenimiento/limpieza. |
+| **`E7`** | **Criterios de calificación** | Función `evaluar_criterios(organizacion_id, negocio_id, contacto_id) -> PuntajeParcial` | El proyector de calificación combina los eventos financieros acumulados con los criterios de `E7` y los pesos de `K9`, actualizando `CalificacionPago` en `K3` sin ciclos `K3 -> K4`. | `c1-activos`: peso de atraso en cuotas e incidencias de mantenimiento/limpieza. |
 
 ##### Declaraciones estáticas de módulo (`D1` a `D4`)
 
@@ -472,7 +477,7 @@ Al registrar un `Modulo` o `Plantilla`, este declara metadatos estáticos valida
 - **`D3` Menús, vocabulario y esquemas de campos extra:** rutas de menú, glosario de reemplazo en UI (ej. `contacto.cliente = "Inquilino"`, `obligacion = "Cuota"`) y **JSON Schema** para validar `campos_adicionales` en entidades extensibles.
 - **`D4` Datos sensibles:** marca explícita de campos o tipos de documento que contienen información sensible (salud, DNI, boletas, credenciales) para aplicar cifrado adicional o acceso restringido (`NUC-RNF-21`).
 
-##### Catálogo de eventos del núcleo (`NUC-EV-01` a `NUC-EV-15`)
+##### Catálogo de eventos del núcleo (`NUC-EV-01` a `NUC-EV-14`)
 
 Todo evento emitido incluye el sobre estándar: `{ evento_id, tipo, ocurrido_en, organizacion_id, negocio_id, usuario_id, ref_registro, payload }`.
 
@@ -492,7 +497,6 @@ Todo evento emitido incluye el sobre estándar: `{ evento_id, tipo, ocurrido_en,
 | `NUC-EV-12` | `tarea.asignada` / `tarea.por_aprobar` / `tarea.vencida` | Transiciones relevantes del ciclo de `Tarea`. |
 | `NUC-EV-13` | `periodo.cerrado` | Confirmación de cierre mensual de un `Periodo`. |
 | `NUC-EV-14` | `alerta.escalada` | Una `Alerta` vence `escalar_tras` sin ser atendida y escala al supervisor/dueño. |
-| `NUC-EV-15` | `periodo.reabierto` | Reapertura excepcional y auditada de un `Periodo` por el `Dueño` (`C1-RN-48`). |
 
 ##### Ejemplo declarativo normativo de paquete y plantilla (Ronda 2)
 
@@ -507,7 +511,10 @@ declaraciones_d1_tipos: ["c1.inmueble", "c1.unidad", "c1.lectura", "c1.servicio_
 extensiones_e1_generadores: ["c1.prorrateo_servicios"]
 extension_e2_tablero: "c1.indicador_ocupacion"
 extension_e3_cierre: ["c1.cuotas_emitidas", "c1.prorrateos_conciliados", "c1.servicios_pagados"]
-extension_e4_verificacion: { modo: "por_pago", permiso: "finanzas.verificar_pago" }
+extension_e4_verificacion:
+  modo: "por_pago"
+  permiso: "finanzas.verificar_pago"
+  permitir_autoverificacion: false  # default seguro en núcleo (NUC-I-15)
 extension_e5_eventos: ["pago.verificado", "obligacion.vencida", "periodo.cerrado"]
 extension_e6_trabajos: [{ codigo: "c1.recordatorio_lecturas", dia_mes: 25 }]
 ```
@@ -522,6 +529,10 @@ vocabulario:
   contacto.cliente: "Inquilino"
   obligacion: "Cuota"
   centro_costo: "Inmueble / Unidad"
+politica_verificacion_override:
+  permitir_autoverificacion: true  # riesgo aceptado y auditado: piloto opera con 1 solo analista (CLI-Q-07)
+reglas_aprobacion_por_defecto:
+  - { tipo: "egreso", condicion: "monto >= 0", cargo_aprobador: "Dueño" }  # C1-Q-36: todo gasto del analista requiere aprobación
 cargos_por_defecto:
   Dueño: ["*"]
   Analista:
@@ -906,14 +917,15 @@ Contexto:      K3 Directorio
 Prioridad:     S          Etapa: 2 (estructura base en E1)
 Origen:        [CONFIRMADO — P12] + [MAPEO] E7, NUC-RN-25
 Descripción:   Calcular y mostrar la calificación de comportamiento de pago (`verde`, `ambar`, `rojo`)
-               de cada contacto dentro de un negocio combinando su historial de puntualidad en `Obligacion`
-               del núcleo y criterios ponderados aportados por el paquete mediante el punto de extensión `E7`.
+               de cada contacto dentro de un negocio actualizando una proyección en `K3` a partir de
+               los eventos de `K4` (`NUC-EV-06`, `NUC-EV-07`, `NUC-EV-09`) y los criterios ponderados
+               aportados por el paquete mediante `E7`, sin generar dependencia directa `K3 -> K4`.
 Reglas:        NUC-RN-24, NUC-RN-25
 Invariantes:   NUC-I-01
 Casos de uso:  NUC-CU-06, NUC-CU-20
 Criterio de aceptación:
   Dado un contacto con 2 obligaciones vencidas consecutivas y peso configurado en K9/E7,
-  cuando el planificador recalcula calificaciones o se registra el atraso,
+  cuando se procesan los eventos de vencimiento o corre el planificador,
   entonces la calificación visible en su ficha cambia a `rojo` y conserva el desglose explicativo de criterios.
 ```
 
@@ -921,17 +933,17 @@ Criterio de aceptación:
 
 #### 3.2.4 `K4` — Finanzas (Contexto Central)
 
-**Responsabilidad:** Gestionar el ciclo integral de obligaciones (`por_cobrar` / `por_pagar`), registro y aplicación de pagos con evidencia documental, verificación humana por lotes (`E4`), cuentas de tesorería, libro mayor inmutable de movimientos, fondos de terceros fuera del P&L, cierre mensual con condiciones de paquete (`E3`) y reapertura excepcional auditada.
+**Responsabilidad:** Gestionar el ciclo integral de obligaciones (`por_cobrar` / `por_pagar`), registro y aplicación de pagos con evidencia documental, verificación humana por lotes (`E4`) con separación de funciones (`NUC-I-15`), cuentas de tesorería, libro mayor inmutable de movimientos, fondos de terceros fuera del P&L y cierre mensual definitivo con condiciones de paquete (`E3`).
 
 ##### Casos de uso clave de `K4`
 
 - **`NUC-CU-08`: Registrar obligación manual (Etapa 1)** — Dueño o Analista emite `Obligacion` (`por_cobrar` o `por_pagar`) con contacto, concepto, monto `> 0`, moneda, fecha de vencimiento, categoría y centro de costo (`RefRegistro`).
 - **`NUC-CU-09`: Registrar pago con comprobante y aplicaciones (Etapa 1)** — Operador o Dueño selecciona contacto/obligación(es), ingresa monto, fecha real de operación, medio de pago y adjunta archivo de comprobante (`ComprobantePago`). Permite aplicar a 0 (venta directa), 1 o varias obligaciones (parcial o múltiplo). El sistema valida suma de aplicaciones `<= pago.monto` (`NUC-I-02`), calcula hash SHA-256 para advertir si el archivo ya fue subido antes (`C1-RF-30`), y crea el `Pago` en estado `Por verificar` dentro de un `LoteVerificacion` según `E4`.
-- **`NUC-CU-10`: Verificar lote de pagos y generar movimientos (Etapa 1–2)** — Persona con permiso `finanzas.verificar_pago` revisa el comprobante individual (`por_pago`) o el arqueo de turno (`por_cierre_de_caja`). Al confirmar: (1) exige que el período correspondiente esté `Abierto` o `Reabierto`; (2) cambia el lote y sus pagos a `Verificado`; (3) inserta el(los) `Movimiento`(s) de solo inserción en `Cuenta`; (4) actualiza saldo confirmado y estado de cada `Obligacion` aplicada (`Parcial` o `Pagada`); (5) emite `NUC-EV-09` (`pago.verificado`) y `NUC-EV-07` si el saldo llega a cero.
-- **`NUC-CU-11`: Registrar egreso operativo con evaluación de aprobación (Etapa 1–2)** — Operador registra gasto con monto, centro de costo y sustento. Si existe `ReglaAprobacion` aplicable en `K6`, crea `SolicitudAprobacion` al `Dueño` (`NUC-RN-15`); solo tras aprobación pasa a pago/verificación y genera `Movimiento` de egreso.
+- **`NUC-CU-10`: Verificar lote de pagos y generar movimientos (Etapa 1–2)** — Persona con permiso `finanzas.verificar_pago` revisa el comprobante individual (`por_pago`) o el arqueo de turno (`por_cierre_de_caja`, con arqueo ciego si el operador carece de `finanzas.ver_totales`). Al confirmar: (1) valida separación de funciones (`verificado_por != registrado_por`, salvo `E4.permitir_autoverificacion: true`, `NUC-I-15`); (2) exige que el período correspondiente esté `Abierto` (`NUC-I-05`); (3) cambia el lote y sus pagos a `Verificado`; (4) inserta el(los) `Movimiento`(s) de solo inserción en `Cuenta`; (5) actualiza saldo confirmado y estado de cada `Obligacion` aplicada (`Parcial` o `Pagada`); (6) emite `NUC-EV-09` (`pago.verificado`) y `NUC-EV-07` si el saldo llega a cero.
+- **`NUC-CU-11`: Registrar egreso operativo con evaluación de aprobación (Etapa 1–2)** — Operador registra solicitud de gasto con monto, centro de costo y sustento. Para mantener el grafo acíclico (`K6 -> K4`), `K6 Colaboración` evalúa `ReglaAprobacion` y, si aplica (`NUC-RN-15`, en piloto `monto >= 0`), gestiona `SolicitudAprobacion` al `Dueño`; solo tras aprobación (o si el puerto de autorización confirma exención) se invoca a `K4` para registrar la obligación/pago de egreso y generar el `Movimiento`.
 - **`NUC-CU-12`: Gestionar cuentas, transferencias y conciliación (Etapa 2)** — Dueño administra cuentas (`caja`, `banco`, `billetera`, `inversion`), registra transferencias entre cuentas (exactamente 2 movimientos de monto opuesto cuya suma es cero, `NUC-I-08`) y concilia saldos bancarios con extractos.
 - **`NUC-CU-13`: Registrar, aplicar o devolver fondos de terceros (Etapa 2)** — Dueño registra dinero recibido por cuenta ajena (garantía de alquiler, prima de corretaje, gasto suplido) como `FondoTerceros` con clase de movimiento `fondo_terceros` sin categoría de P&L (`NUC-D-09`, `NUC-I-07`), permitiendo luego devolverlo o aplicarlo formalmente a una deuda mediante asiento documentado.
-- **`NUC-CU-14`: Cerrar período mensual y ejecutar reapertura excepcional (Etapa 2)** — Dueño solicita el cierre de un `Periodo`. El sistema pasa a `En cierre`, ejecuta reglas del núcleo (sin pagos `Por verificar` del mes) más todas las condiciones `E3` de paquetes activos. Si todas aprueban (`NUC-I-11`), sella `Cerrado` (`NUC-EV-13`). *Excepción controlada:* Si una regla de paquete habilita recuperación excepcional (p. ej. cobro de deuda incobrable en C1, `C1-RN-48`), el `Dueño` puede ejecutar `periodo.reabrir` registrando motivo obligatorio, cambiando el estado a `Reabierto` (`NUC-EV-15`, auditado) para asentar únicamente el nuevo `Movimiento` de cobro sin editar registros existentes, y volver a sellar `Cerrado`.
+- **`NUC-CU-14`: Cerrar período mensual definitivo (Etapa 2)** — Dueño solicita el cierre de un `Periodo`. El sistema pasa a `En cierre`, ejecuta reglas del núcleo (sin pagos `Por verificar` del mes) más todas las condiciones `E3` de paquetes activos. Si todas aprueban (`NUC-I-11`), sella `Cerrado` de forma definitiva (`NUC-EV-13`). *Recuperación posterior de incobrable:* si una deuda dada de baja en un mes ya `Cerrado` se cobra en un mes posterior, **no se reabre el período cerrado**; el cobro se registra en el período `Abierto` actual bajo la categoría *"Recuperación de incobrable"* enlazando vía `RefRegistro` a la obligación original (preservando intacto el P&L en base caja del mes cerrado).
 - **`NUC-CU-15`: Consultar P&L en base caja y estado de cuenta (Etapa 2)** — Dueño consulta ingresos y egresos verificados en `Movimiento` (excluyendo `transferencia` y `fondo_terceros`) agrupados por categoría, período, centro de costo o consolidado organizacional (`NUC-D-10`), mostrando en bloque separado el resumen de cuentas por cobrar y por pagar devengadas pendientes.
 
 ##### Diagramas de secuencia de procesos críticos de `K4`
@@ -952,7 +964,7 @@ sequenceDiagram
     API->>K4: "Crear Pago (Por verificar) + Aplicaciones (NUC-I-02)"
     K4->>Bus: "Emitir NUC-EV-08 (pago.registrado)"
     Ver->>API: "NUC-CU-10: Aprobar LoteVerificacion"
-    API->>K4: "Validar período Abierto/Reabierto (NUC-I-05)"
+    API->>K4: "Validar separación (NUC-I-15) y período Abierto (NUC-I-05)"
     K4->>K4: "Marcar Verificado + insertar Movimiento (append-only) + recalcular saldo"
     K4->>Bus: "Emitir NUC-EV-09 (pago.verificado) y NUC-EV-07 si saldo = 0"
 ```
@@ -960,7 +972,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dueno as "Dueño (periodo.cerrar / periodo.reabrir)"
+    actor Dueno as "Dueño (periodo.cerrar)"
     participant K4 as "K4 Finanzas"
     participant E3 as "Paquetes (Extensión E3)"
     participant K9 as "K9 Auditoría"
@@ -972,16 +984,10 @@ sequenceDiagram
         E3-->>K4: "Lista de brechas pendientes"
         K4-->>Dueno: "Rechazar cierre con detalle accionable (NUC-I-11)"
     else "Todas las condiciones aprueban"
-        K4->>K4: "Cambiar estado a Cerrado"
+        K4->>K4: "Cambiar estado a Cerrado (definitivo)"
         K4->>K9: "Registrar auditoría de cierre"
         K4->>Bus: "Emitir NUC-EV-13 (periodo.cerrado)"
     end
-    Note over Dueno,K4: "Reapertura excepcional (ej. cobro de deuda incobrable C1-RN-48)"
-    Dueno->>K4: "Reabrir período con motivo obligatorio"
-    K4->>E3: "Confirmar causa autorizada por paquete"
-    K4->>K4: "Estado Cerrado -> Reabierto (sin mutar movimientos previos)"
-    K4->>K9: "Auditar motivo y usuario Dueño"
-    K4->>Bus: "Emitir NUC-EV-15 (periodo.reabierto)"
 ```
 
 ##### Ciclos de vida de `K4`
@@ -997,8 +1003,7 @@ stateDiagram-v2
     Parcial --> Pagada: "Saldo llega a cero (NUC-EV-07)"
     Vencida --> Parcial: "Pago parcial verificado"
     Vencida --> Pagada: "Liquidación total del saldo"
-    Vencida --> Anulada: "Baja autorizada (ej. incobrable por Dueño)"
-    Anulada --> Pagada: "Recuperación excepcional con reapertura autorizada"
+    Vencida --> Anulada: "Baja definitiva (ej. incobrable por Dueño; estado terminal)"
 ```
 
 ```mermaid
@@ -1014,31 +1019,29 @@ stateDiagram-v2
     [*] --> Abierto: "Apertura mensual del negocio"
     Abierto --> EnCierre: "Dueño inicia cierre"
     EnCierre --> Abierto: "Falla condición núcleo o E3"
-    EnCierre --> Cerrado: "Todas las condiciones pasan (NUC-I-11)"
-    Cerrado --> Reabierto: "Excepción Dueño (periodo.reabrir) habilitada por E3 + motivo"
-    Reabierto --> Cerrado: "Nuevo cierre tras registrar Movimiento compensatorio/cobro"
+    EnCierre --> Cerrado: "Todas las condiciones pasan (NUC-I-11; definitivo)"
 ```
 
 ##### Requerimientos funcionales de `K4`
 
 ```text
 ID:            NUC-RF-18
-Nombre:        Cierre de período mensual con condiciones extensibles por paquete y reapertura controlada
+Nombre:        Cierre definitivo de período mensual con condiciones extensibles por paquete
 Contexto:      K4 Finanzas
 Prioridad:     S          Etapa: 2
-Origen:        [CONFIRMADO — 13/Nov] NUC-RN-11, C1-RN-48, E3
+Origen:        [CONFIRMADO — 13/Nov] NUC-RN-11, NUC-D-10, E3
 Descripción:   Permitir al Dueño cerrar mensualmente cada negocio validando precondiciones del núcleo
                (ningún pago en estado Por verificar) y todas las condiciones registradas por paquetes
-               activos vía `E3`. Un período `Cerrado` bloquea nuevos movimientos, salvo reapertura
-               excepcional `Cerrado -> Reabierto -> Cerrado` autorizada exclusivamente por el Dueño
-               cuando una regla del paquete lo habilite y con motivo auditado.
+               activos vía `E3`. Un período `Cerrado` es definitivo y bloquea nuevos movimientos;
+               cualquier cobro posterior de una deuda incobrable de un mes cerrado se registra en el
+               período `Abierto` actual como "Recuperación de incobrable" referenciando la obligación original.
 Reglas:        NUC-RN-01, NUC-RN-11, NUC-RN-22, NUC-RN-24
 Invariantes:   NUC-I-05, NUC-I-06, NUC-I-11
 Casos de uso:  NUC-CU-14
 Criterio de aceptación:
   Dado un período `2026-10` con un pago aún `Por verificar` o una condición `E3` incumplida,
   cuando el Dueño intenta cerrar el período,
-  entonces el sistema bloquea el cierre listando los pendientes; tras cerrarse, solo el Dueño puede reabrirlo excepcionalmente por causal autorizada dejando bitácora inmutable.
+  entonces el sistema bloquea el cierre listando los pendientes; una vez `Cerrado`, no admite nuevos movimientos y toda recuperación posterior entra en el período abierto vigente.
 ```
 
 ```text
@@ -1071,7 +1074,7 @@ Descripción:   Permitir registrar obligaciones `por_cobrar` y `por_pagar` (manu
                aplicación a cero, una o varias obligaciones (pagos parciales o acumulados) y verificación
                humana por lote (`E4`), manteniendo eventuales excedentes como saldo a favor (`NUC-I-03`).
 Reglas:        NUC-RN-01, NUC-RN-02, NUC-RN-04, NUC-RN-11
-Invariantes:   NUC-I-02, NUC-I-03, NUC-I-04, NUC-I-05, NUC-I-14
+Invariantes:   NUC-I-02, NUC-I-03, NUC-I-04, NUC-I-05, NUC-I-14, NUC-I-15
 Casos de uso:  NUC-CU-08, NUC-CU-09, NUC-CU-10
 Criterio de aceptación:
   Dado un pago verificado de `S/ 500.00` aplicado a una obligación de `S/ 800.00`,
@@ -1675,14 +1678,14 @@ Contexto:      K9 Configuración y Auditoría
 Prioridad:     S          Etapa: 1
 Origen:        [EQUIPO] NUC-RN-22, NUC-RNF-03
 Descripción:   Registrar automáticamente en `RegistroAuditoria` (solo inserción) toda creación/cambio de
-               parámetros, usuarios/permisos, verificaciones o reversas de pago, cierre/reapertura de
-               período, aprobación de tareas o solicitudes, intentos de acceso denegados y toda acción
-               ejecutada bajo `AccesoSoporte`.
+               parámetros, usuarios/permisos, verificaciones o reversas de pago, cierre de
+               período, recuperación de incobrables, aprobación de tareas o solicitudes, intentos de
+               acceso denegados y toda acción ejecutada bajo `AccesoSoporte`.
 Reglas:        NUC-RN-01, NUC-RN-20, NUC-RN-22
 Invariantes:   NUC-I-01, NUC-I-13
 Casos de uso:  NUC-CU-24
 Criterio de aceptación:
-  Dada una reapertura excepcional de período o una edición de permisos de cargo ejecutada por el Dueño,
+  Dada una reversa de movimiento o una edición de permisos de cargo ejecutada por el Dueño,
   cuando se consulta la bitácora de auditoría,
   entonces figura el usuario, fecha/hora exacta, acción, `RefRegistro`, motivo y los valores `antes` y `despues`.
 ```
@@ -2058,14 +2061,14 @@ classDiagram
 | `NUC-RN-01` | **Nada se borra:** montos históricos y parámetros no se sobrescriben ni eliminan; un cambio crea registro nuevo con fecha de vigencia. | `[CONFIRMADO]` |
 | `NUC-RN-02` | Toda obligación/cálculo toma el **valor vigente** del parámetro o tarifa en su período (`vigente_desde <= inicio del período`). | `[INFERIDO]` |
 | `NUC-RN-04` | El sistema **no decide solo** si un comprobante es válido; lo verifica una persona. OCR e IA solo sugieren. | `[CONFIRMADO]` |
-| `NUC-RN-11` | Un período `Cerrado` no admite cambios; solo cierra si cumple condiciones núcleo + `E3`, salvo reapertura excepcional controlada. | `[CONFIRMADO]` |
+| `NUC-RN-11` | Un período `Cerrado` no admite cambios ni reapertura; solo cierra si cumple condiciones núcleo + `E3`. | `[CONFIRMADO]` |
 | `NUC-RN-12` | El operador ve montos individuales necesarios para operar, pero **no** ve ganancias, rendimientos, valorizaciones ni totales de negocio. | `[CONFIRMADO]` |
 | `NUC-RN-13` | Los usuarios operativos pueden ser N; el cargo y sus permisos determinan privilegios. | `[CONFIRMADO]` |
 | `NUC-RN-15` | Los egresos de un operador pueden exigir **aprobación del dueño** según regla configurable. | `[CONFIRMADO]` |
 | `NUC-RN-18` | Una organización puede administrar N negocios, cada uno con objetivo mensual. | `[CONFIRMADO]` |
 | `NUC-RN-20` | **Aislamiento total:** ningún dato o consulta cruza entre organizaciones. | `[EQUIPO]` |
 | `NUC-RN-21` | Búsquedas de personas por documento limitadas a la organización; no se comparte morosidad entre clientes. | `[CONFIRMADO — 13/Nov]` |
-| `NUC-RN-22` | Toda excepción (reapertura, reversa) y todo acceso de soporte queda en bitácora de auditoría. | `[INFERIDO]` |
+| `NUC-RN-22` | Toda excepción (reversa, recuperación de incobrable, autoverificación permitida) y todo acceso de soporte queda en bitácora de auditoría. | `[INFERIDO]` |
 | `NUC-RN-23` | La IA no publica configuraciones ni actúa sobre datos reales sin confirmación humana. | `[EQUIPO]` |
 | `NUC-RN-24` | Las reglas de un rubro van en su paquete o plantilla, **nunca** dentro del núcleo. | `[EQUIPO]` |
 | `NUC-RN-25` | Importes, impuestos, umbrales y pesos son parámetros configurables, no valores fijos en código. | `[CONFIRMADO]` |
@@ -2084,9 +2087,9 @@ classDiagram
 | **Cierre (`E3`)** | Cuotas y prorrateos conciliados | Comisiones liquidadas | Horas y gastos cargados | Cajas cerradas | OT facturadas | Cajas y Kardex conciliados |
 | **Indicador tablero (`E2`)** | Alquiler cobrado + Ocupación 100 % | Margen / Forecast + Clientes | Facturado / Margen + Clientes | Caja / MRR + Clientes | Facturado + Clientes | Ventas / Margen + Clientes |
 
-### A.4 Invariantes formales del sistema (`NUC-I-01` a `NUC-I-14`)
+### A.4 Invariantes formales del sistema (`NUC-I-01` a `NUC-I-15`)
 
-*(Renombrados desde `INV-01..14` para eliminar colisión con el prefijo `INV-` del módulo de Inversiones).*
+*(Renombrados desde `INV-01..14` para eliminar colisión con el prefijo `INV-` del módulo de Inversiones, más `NUC-I-15` de separación de funciones en verificación de pagos).*
 
 | ID | Invariante | Enforcement obligatorio |
 |----|------------|------------------------|
@@ -2094,7 +2097,7 @@ classDiagram
 | **`NUC-I-02`** | Para todo `Pago`, la suma de `monto_aplicado` en sus `Aplicacion`es nunca excede `pago.monto`. | Validación transaccional + constraint/trigger BD. |
 | **`NUC-I-03`** | El `saldo` de una `Obligacion` nunca es negativo (`saldo >= 0`); cualquier excedente permanece como saldo a favor no aplicado. | Validación de servicio y `CHECK (saldo >= 0)`. |
 | **`NUC-I-04`** | Un `Pago` en estado `Por verificar` o `Rechazado` **no** genera `Movimiento` ni reduce el saldo confirmado ni entra al P&L/tablero. | Único servicio creador de `Movimiento` en `NUC-CU-10`. |
-| **`NUC-I-05`** | Un `Movimiento` solo puede insertarse en un `Periodo` cuyo estado sea `Abierto` o `Reabierto`. | Validación en servicio de dominio + verificación en BD. |
+| **`NUC-I-05`** | Un `Movimiento` solo puede insertarse en un `Periodo` cuyo estado sea `Abierto`. | Validación en servicio de dominio + verificación en BD. |
 | **`NUC-I-06`** | Un `Movimiento` nunca se modifica ni se elimina; puede revertirse **como máximo una vez** (`UNIQUE` parcial sobre `revierte_a`). | Trigger SQL anti-UPDATE/DELETE + índice único en `revierte_a`. |
 | **`NUC-I-07`** | Todo `Movimiento` de clase `fondo_terceros` o `transferencia` tiene `categoria_id IS NULL` y queda excluido del P&L. | `CHECK` en BD + filtro fijo en cálculo de P&L. |
 | **`NUC-I-08`** | Toda transferencia entre cuentas genera exactamente dos `Movimiento`s vinculados cuya suma algebraica en la misma moneda es `0.00`. | Transacción atómica en `NUC-CU-12`. |
@@ -2104,6 +2107,7 @@ classDiagram
 | **`NUC-I-12`** | Todo `Documento` o registro financiero/tributario permanece protegido contra eliminación física hasta superar `conservar_hasta` (`>= 10 años`). | Guardas en servicio y políticas de retención (`NUC-RN-29`). |
 | **`NUC-I-13`** | Todo `AccesoSoporte` requiere autorización explícita del `Dueño`, fecha fin `hasta` definida y registro en auditoría. | Constraints NOT NULL + validación temporal por petición. |
 | **`NUC-I-14`** | Todo cálculo monetario usa tipo decimal exacto (`NUMERIC`) y redondeo estándar definido por moneda, jamás coma flotante binario. | Tipado estricto en BD y capa de aplicación (`Decimal`). |
+| **`NUC-I-15`** | **Separación de funciones en pagos:** por defecto, quien verifica un `Pago` debe ser distinto de quien lo registró (`verificado_por != registrado_por`), salvo habilitación explícita y auditada de `E4.permitir_autoverificacion: true` en la plantilla/negocio (ej. piloto con 1 único analista). | Validación en servidor dentro de `NUC-CU-10` + registro en auditoría. |
 
 ### A.5 Glosario mínimo del núcleo
 
@@ -2120,7 +2124,7 @@ classDiagram
 | **Movimiento** | Asiento inmutable en cuenta de tesorería; única fuente de verdad del tablero y P&L. |
 | **Lote de verificación** | Agrupación de uno o varios pagos que confirma una persona autorizada (`E4`). |
 | **Fondo de terceros** | Dinero custodiado perteneciente a terceros (garantías, primas, suplidos), fuera de ingresos propios. |
-| **Período** | Mes contable por negocio con candado de cierre y reapertura excepcional auditada. |
+| **Período** | Mes contable por negocio con candado de cierre definitivo. |
 | **RefRegistro** | Identificador polimórfico `(tipo, id)` hacia cualquier entidad registrada por `D1`. |
 | **Holding View** | Tablero consolidado exclusivo del `Dueño` con una tarjeta de desempeño por negocio. |
 
@@ -2132,9 +2136,9 @@ classDiagram
 |----------|----------|----------------|------------------|----------|---------------|--------------------|
 | `OE-NUC-01`, `03` | `K1` | `NUC-CU-01`, `02` | `NUC-RF-04`, `14`, `15`, `16`, `21`, `22`, `NUC-RNF-05`, `15`, `16` | `NUC-RN-18`, `24`, `25` | `NUC-I-01` | `S15` |
 | `OE-NUC-02` | `K1`, `K9` | `NUC-CU-01`, `02`, `23` | `NUC-RF-13`, `20`, `NUC-RNF-04`, `14`, `17`, `18`, `20`, `22`, `23` | `NUC-RN-20`, `21`, `29` | `NUC-I-01`, `12` | `S01`, `S12` |
-| `OE-NUC-05` | `K2`, `K4`, `K8` | `NUC-CU-03`, `04`, `05`, `15`, `24` | `NUC-RF-01`, `02`, `03`, `12`, `19`, `NUC-RNF-01`, `02`, `21` | `NUC-RN-12`, `13`, `22`, `30` | `NUC-I-01`, `13` | `S01`, `S09`, `S13` |
+| `OE-NUC-05` | `K2`, `K4`, `K8` | `NUC-CU-03`, `04`, `05`, `15`, `24` | `NUC-RF-01`, `02`, `03`, `12`, `19`, `NUC-RNF-01`, `02`, `21` | `NUC-RN-12`, `13`, `22`, `30` | `NUC-I-01`, `13`, `15` | `S01`, `S09`, `S13` |
 | `OE-NUC-04` | `K4`, `K8` | `NUC-CU-14`, `15`, `22` | `NUC-RF-05`, `18`, `33`, `45`, `NUC-RNF-08`, `10` | `NUC-RN-11`, `12`, `27`, `30` | `NUC-I-04`, `05`, `07`, `11`, `14` | `S06`, `S07`, `S08` |
-| `OE-NUC-06` | `K3`, `K4`, `K5` | `NUC-CU-06`..`13` | `NUC-RF-10`, `30`, `31`, `32`, `34`, `35`, `37`, `38`, `39`, `82`, `NUC-RNF-03`, `06`, `07`, `13` | `NUC-RN-01`, `02`, `04`, `21`, `26`, `27` | `NUC-I-02`..`08`, `12`, `14` | `S02`..`S06`, `S14` |
+| `OE-NUC-06` | `K3`, `K4`, `K5` | `NUC-CU-06`..`13` | `NUC-RF-10`, `30`, `31`, `32`, `34`, `35`, `37`, `38`, `39`, `82`, `NUC-RNF-03`, `06`, `07`, `13` | `NUC-RN-01`, `02`, `04`, `21`, `26`, `27` | `NUC-I-02`..`08`, `12`, `14`, `15` | `S02`..`S06`, `S14` |
 | `OE-NUC-06` | `K6`, `K7`, `K9` | `NUC-CU-16`..`21`, `23`, `24` | `NUC-RF-06`..`09`, `11`, `17`, `36`, `40`..`44`, `80`, `81`, `NUC-RNF-09`, `11`, `12` | `NUC-RN-15`, `22`, `25`, `28` | `NUC-I-09`, `10` | `S10`, `S11` |
 | `OE-NUC-07` | `K1`, `K9` | `NUC-CU-02` | `NUC-RF-23`, `24`, `NUC-RNF-19` | `NUC-RN-23` | `NUC-I-01` | Revisión humana en `NUC-RF-23` |
 
@@ -2148,15 +2152,15 @@ classDiagram
 | **`S02`** | **Cobro parcial y aplicación múltiple:** Pago verificado de `S/ 1,500.00` aplicado a cuota vencida de `S/ 1,000.00` y `S/ 500.00` a cuota del mes. | Primera cuota pasa a `Pagada` (`saldo = 0.00`); segunda a `Parcial` (`saldo = 500.00`); `Σ aplicaciones == pago.monto`. | `NUC-RF-31`, `NUC-I-02`, `03` |
 | **`S03`** | **Venta al contado (0 aplicaciones):** Registro y verificación de pago directo por `S/ 80.00` sin obligación previa. | `Pago` pasa a `Verificado`, inserta `Movimiento` de ingreso de `S/ 80.00` sin errores de saldo. | `NUC-D-05`, `NUC-RF-30` |
 | **`S04`** | **Pago no verificado fuera del P&L:** Analista sube voucher por `S/ 1,200.00` dejando el lote `Por verificar`. | No existe `Movimiento` ni impacto en tablero/P&L; saldo de obligación permanece sin rebaja confirmada. | `NUC-RN-04`, `NUC-I-04` |
-| **`S05`** | **Verificación por lote de cierre de caja (`E4`):** Vertical con política `por_cierre_de_caja` agrupa 45 pagos de turno en 1 lote. | Al aprobar el supervisor el lote de turno, los 45 pagos pasan a `Verificado` y se asientan en tesorería. | `E4`, `NUC-D-06`, `NUC-CU-10` |
+| **`S05`** | **Verificación por lote de cierre de caja con arqueo ciego (`E4`):** Vertical con política `por_cierre_de_caja` agrupa 45 pagos de turno en 1 lote; cajero sin `finanzas.ver_totales` declara conteo físico y supervisor aprueba. | Cajero no ve el total del sistema (`NUC-RN-30`); supervisor valida diferencia, aprueba el lote (`NUC-I-15`) y los 45 pagos pasan a `Verificado`. | `E4`, `NUC-D-06`, `NUC-CU-10`, `NUC-I-15` |
 | **`S06`** | **Fondo de terceros fuera de P&L:** Garantía de `S/ 2,000.00` registrada en `FondoTerceros` y verificada. | Cuenta bancaria sube `S/ 2,000.00`; P&L mensual reporta `S/ 0.00` de ingreso; `categoria_id IS NULL`. | `NUC-RF-39`, `NUC-I-07` |
 | **`S07`** | **Período cerrado y reversa en período abierto:** Periodo `2026-09` cerrado; intento de insertar movimiento en `2026-09` vs. emitir reversa en `2026-10` abierto. | Inserción directa en `2026-09` falla (`NUC-I-05`); reversa en `2026-10` crea nuevo `Movimiento` inverso manteniendo intacto el original (`NUC-I-06`). | `NUC-RF-18`, `NUC-I-05`, `06` |
-| **`S08`** | **Reapertura controlada por cobro de incobrable:** Obligación de `2026-08` anulada como incobrable; el deudor paga en noviembre; Dueño usa `periodo.reabrir` (habilitado por `E3` de C1) mientras Analista intenta hacerlo. | Analista recibe `HTTP 403`; Dueño reabre con motivo auditado (`NUC-EV-15`), registra cobro verificado sin editar movimientos previos y vuelve a cerrar. | `NUC-RF-18`, `NUC-RN-22`, `C1-RN-48` |
+| **`S08`** | **Recuperación de incobrable en período abierto (sin reabrir período cerrado):** Obligación de `2026-08` dada de baja como incobrable (mes `2026-08` cerrado); el deudor paga en noviembre (`2026-11` abierto). | El mes `2026-08` y su P&L permanecen intactos y cerrados; el cobro se asienta en `2026-11` como ingreso *"Recuperación de incobrable"* enlazado por `RefRegistro` a la obligación original y auditado. | `NUC-RF-18`, `NUC-D-10`, `NUC-I-05` |
 | **`S09`** | **Ocultamiento total de sumas al operador (`NUC-RN-30`):** Analista abre lista semanal de cobranza, tablero, P&L y exportaciones. | Endpoints de tablero/P&L retornan `HTTP 403`; listados y exportaciones omiten toda suma, subtotal o conteo de dinero. | `NUC-RF-03`, `NUC-RN-30` |
-| **`S10`** | **Separación de funciones en tareas y aprobaciones:** Analista asignado a una tarea intenta cerrarla; solicitante de egreso intenta aprobar su solicitud. | El servidor bloquea ambos intentos (`NUC-I-09`, `NUC-I-10`); solo otro usuario/Dueño autorizado puede resolver. | `NUC-RF-17`, `42`, `NUC-I-09`, `10` |
+| **`S10`** | **Separación de funciones en tareas, aprobaciones y pagos:** Analista intenta aprobar cierre de su tarea, aprobar su solicitud de egreso o autoverificar un pago en un negocio con `permitir_autoverificacion: false`. | El servidor bloquea los tres intentos (`NUC-I-09`, `NUC-I-10`, `NUC-I-15`); solo otro usuario/Dueño autorizado puede resolver. | `NUC-RF-17`, `31`, `42`, `NUC-I-09`, `10`, `15` |
 | **`S11`** | **Idempotencia de ronda diaria y reintento SMTP:** Se ejecuta el planificador 3 veces el mismo día con fallo temporal de SMTP en la primera ejecución. | Genera exactamente 1 obligación y 1 alerta por regla; reintenta correo hasta entrega o fallo registrado sin duplicar obligaciones. | `NUC-RF-07`, `08`, `NUC-RNF-09` |
 | **`S12`** | **Retención 10 años al dar de baja un negocio:** Dueño da de baja negocio en 2026 y solicita purga inmediata de vouchers y P&L de 2026. | Exportación completa exitosa; registros financieros/tributarios quedan bloqueados para borrado físico hasta `>= 2036-12-31`. | `NUC-RF-20`, `NUC-RNF-22`, `NUC-I-12` |
-| **`S13`** | **Caducidad de acceso de soporte:** Dueño otorga acceso por 2 horas; agente intenta consultar un registro 5 minutos después de vencer. | Acceso permitido y auditado durante las 2 h; rechazado automáticamente (`HTTP 403`) tras expirar. | `NUC-RF-19`, `NUC-I-13` |
+| **`S13`** | **Caducidad y privilegio mínimo de acceso de soporte:** Dueño otorga acceso por 2 horas; agente lee diagnóstico pero intenta crear un pago o consultar 5 minutos después de vencer. | Lectura permitida y auditada durante las 2 h; escritura financiera y acceso post-expiración rechazados (`HTTP 403`). | `NUC-RF-19`, `NUC-I-13` |
 | **`S14`** | **Operación multimoneda con precisión decimal:** Obligación y pago en `USD` con `tipo_cambio = 3.745` en negocio con moneda base `PEN`, verificando redondeo y P&L consolidado. | Conversión usa `NUMERIC` sin error flotante, redondeando `HALF_UP` a 2 decimales y preservando el TC histórico de la operación. | `NUC-D-11`, `NUC-RNF-10`, `NUC-I-14` |
 | **`S15`** | **Activación de nuevo paquete sin modificar `nucleo/`:** Ejecución de linter arquitectónico en CI y activación simulada de un paquete mock sobre el núcleo. | `0` imports de `nucleo/` hacia `motores/` o `paquetes/`; el negocio mock opera P&L y cierre sin tocar el núcleo. | `NUC-RF-14`, `NUC-RNF-15` |
 
@@ -2170,13 +2174,13 @@ classDiagram
 |:-:|-------------|-------------------------------------|
 | **1 ⭐** | Modelado externo aún ausente en `docs/general/03-modelado/` | Se autocontienen en este SRS los contextos `K1`–`K9`, casos de uso `NUC-CU-01`–`24`, diagramas conceptuales, ciclos de vida, contratos `E1`–`E7`/`D1`–`D4`, eventos y escenarios `S01`–`S15`, evitando enlaces rotos mientras `FIN-07` formaliza el ERD físico en `03-modelado/`. |
 | **2 ⭐** | IDs de preguntas duplicados `NUC-Q-31..33` | Se conservan `NUC-Q-31` a `NUC-Q-33` para **despliegue** (según [08-preguntas-abiertas.md](../01-analisis-negocio/08-preguntas-abiertas.md)) y se renumeran las preguntas originadas del modelado como **`NUC-Q-34` a `NUC-Q-39`** (tabla D.2). |
-| **3 ⭐** | Reapertura del período cerrado | Armonizado con `NUC-D-08` (solo inserción): estado `Cerrado -> Reabierto -> Cerrado` reservado exclusivamente al `Dueño` (`periodo.reabrir`), habilitado solo por causal explícita de paquete (`E3`, ej. cobro de deuda incobrable en C1 `C1-RN-48`), con motivo auditado (`NUC-EV-15`) y sin mutar movimientos previos. |
-| **4** | Colisión de prefijo `INV-` | Invariantes del núcleo renombrados oficialmente a **`NUC-I-01` a `NUC-I-14`**; el prefijo `INV-` queda exclusivo para el módulo `Inversiones y Liquidez`. |
+| **3 ⭐** | Reapertura del período cerrado (`NUC-Q-35` cerrada) | **Cerrada por coherencia con P&L en base caja (`NUC-D-10`):** un período `Cerrado` nunca se reabre (`NUC-I-05`). Si se cobra posteriormente una deuda declarada incobrable, el ingreso se registra en el período `Abierto` actual como *"Recuperación de incobrable"* enlazado por `RefRegistro` a la obligación original, manteniendo intacto el P&L cerrado. |
+| **4** | Colisión de prefijo `INV-` | Invariantes del núcleo renombrados oficialmente a **`NUC-I-01` a `NUC-I-15`**; el prefijo `INV-` queda exclusivo para el módulo `Inversiones y Liquidez`. |
 | **5** | Tablero desactualizado (`NUC-Q-26`) | Formalizado en `NUC-RF-05` y `K8`: monto **cobrado (base caja)** vs. objetivo + indicador de meta `E2` (ocupación `100 %` en C1; crecimiento de clientes en genéricos; default interno de rendimiento ponderado anualizado en Inversiones). |
 | **6** | Umbral de alerta (5 días + SMS vs. 7 días + correo/bandeja) | Núcleo parametrizado en `ReglaAlerta` (`NUC-RN-25`); plantilla `1.1-inmobiliaria` actualizada a **7 días** y canales `[app, correo]` (`NUC-Q-27`, `C1-Q-13`, `C1-Q-56`). |
 | **7** | Estado "rechazada" de tarea (`NUC-RF-41`) | Unificado en `NUC-RF-41`: estados `Pendiente`, `En curso`, `Por aprobar`, `Cerrada` y `Cancelada`; devolver/rechazar entrega transiciona `Por aprobar -> En curso` con comentario obligatorio. |
 | **8** | Tareas básicas en Etapa 1 (`NUC-RF-40..42`) | Especificadas en detalle dentro de `K6` como Prioridad `M`, Etapa `1–2` (Incremento 4), manteniendo abierta en `NUC-Q-38` su confirmación final de corte con el piloto. |
-| **9** | Quién verifica pagos | Definido permiso granular `finanzas.verificar_pago` + política `E4`. Actualizado con Ronda 2 (`C1-Q-68` y `C1-Q-31`): el `Dueño` decide incobrables, mientras el `Analista` recibe pagos y en el piloto puede verificar vouchers. |
+| **9** | Quién verifica pagos | Definido permiso granular `finanzas.verificar_pago` + política `E4` + invariante de separación **`NUC-I-15`** (`verificado_por != registrado_por` por defecto; en el piloto de 1 solo analista se habilita `permitir_autoverificacion: true` auditado, y el `Dueño` decide incobrables `C1-Q-68`). |
 | **10** | Despliegue y métricas (`NUC-Q-31..33`, `RNF-04`, `07`, `23`) | Actualizado a Ronda 2 (`04-arquitectura/README.md`): exclusivamente **servidores operados por el equipo** (`NUC-Q-32`; eliminada toda referencia a servidor propio del cliente), Web responsiva para piloto (`NUC-Q-33`), Escritorio Etapa 3+, métricas RPO `<= 24 h` / RTO `<= 4 h`. |
 | **11** | Comprobante electrónico SUNAT (`NUC-Q-07`, `NUC-RF-38`) | Especificado como puerto/adaptador futuro activable fuera de Etapas 1–2. |
 | **12** | P&L caja vs. devengado (`NUC-D-10`, `NUC-Q-15`) | Confirmado en `NUC-RF-33` como P&L en base de caja + bloque separado informativo de cartera por cobrar/pagar pendiente. |
@@ -2187,7 +2191,7 @@ classDiagram
 | ID | Punto por confirmar | Default aplicado hoy en SRS v1.0 | Cuándo y con quién se valida |
 |----|---------------------|-----------------------------------|------------------------------|
 | **`NUC-Q-34`** | Validación contable de P&L gerencial en base caja + cartera pendiente aparte (`NUC-Q-15`) y uso de tipo de cambio SUNAT (`INV-Q-43`). | P&L en base caja (`NUC-D-10`) + sección separada de pendientes + TC de operación configurable. | Consulta con contador antes de liberar Etapa 2. |
-| **`NUC-Q-35`** | Confirmación operativa final de reapertura de período solo por cobro de incobrable frente a asiento compensatorio en período abierto (`Cerrado -> Reabierto -> Cerrado` vs. cobro en período abierto). | Implementado ciclo completo con `periodo.reabrir` exclusivo de `Dueño` (`NUC-RF-18`, `C1-RN-48`). | Validación de diseño en revisión de `FIN-05` / `FIN-07`. |
+| ~~`NUC-Q-35`~~ | ~~Reapertura de período cerrado vs. registro en período abierto.~~ | **Cerrada (30/Nov/2026):** sin reapertura; toda recuperación de incobrable se asienta en el período `Abierto` actual referenciando la obligación original (alinear `C1-RN-48` en `FIN-05`). | Cerrada en SRS v1.0. |
 | **`NUC-Q-36`** | Regla operativa ante pago en exceso / saldo a favor del contacto (`NUC-I-03`): aplicación automática al siguiente período vs. aplicación manual confirmada. | Saldo excedente permanece como saldo a favor (`NUC-I-03`) con aplicación explícita en `NUC-CU-09`. | Confirmar UX en prototipo con el cliente piloto. |
 | **`NUC-Q-37`** | Confirmación final de si algún cargo operativo adicional en futuras verticales restringe `finanzas.verificar_pago` solo a `Dueño`/supervisor. | En C1 piloto (`1.1-inmobiliaria`) se habilita para `Dueño` y `Analista`; configurable por plantilla (`E4`). | Confirmar al incorporar vertical 1.2 o Clúster 2+. |
 | **`NUC-Q-38`** | Confirmar si las tareas básicas (`NUC-RF-40`–`42`) permanecen en el corte de Etapa 1 (Incremento 4) o pasan al inicio de Etapa 2 según holgura del equipo. | Mantenidas en Incremento 4 (Etapa 1–2) con especificación completa. | Reunión presencial en coworking con el piloto (`CLI-Q-01`..`09`). |
