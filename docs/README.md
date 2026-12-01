@@ -49,13 +49,13 @@ docs/
 | Parte | Análisis de negocio | Validación | SRS, modelado, arquitectura, UX |
 |-------|---------------------|------------|----------------|
 | [General](general/01-analisis-negocio/00-README.md) | ✅ Borrador v0.3 | Modelo SaaS sin validar con el cliente | ✅ [SRS v1.0](general/02-srs/README.md) (núcleo + motor cobro recurrente); ⏳ modelado, arquitectura y UX |
-| [Clúster 1: Activos y Alquileres](clusters/cluster-1-activos-alquileres-espacios/README.md) | ✅ Borrador v0.3 | 🟢 Cliente real (1.1 y 1.2) | ⏳ Pendiente |
+| [Clúster 1: Activos y Alquileres](clusters/cluster-1-activos-alquileres-espacios/README.md) | ✅ Borrador v0.3 | 🟢 Cliente real (1.1 y 1.2) | ✅ [SRS v1.0](clusters/cluster-1-activos-alquileres-espacios/02-srs/README.md); ⏳ modelado, arquitectura y UX |
 | [Clúster 2: Comercial de Alto Valor](clusters/cluster-2-comercial-alto-valor/README.md) | ✅ Borrador v0.1 | 🟡 Hipótesis | ⏳ Pendiente |
 | [Clúster 3: Servicios Profesionales](clusters/cluster-3-servicios-profesionales-proyectos/README.md) | ✅ Borrador v0.1 | 🟡 Hipótesis | ⏳ Pendiente |
 | [Clúster 4: Citas y Suscripciones](clusters/cluster-4-citas-agendas-suscripciones/README.md) | ✅ Borrador v0.1 | 🟡 Hipótesis | ⏳ Pendiente |
 | [Clúster 5: Servicio Técnico](clusters/cluster-5-servicio-tecnico-campo/README.md) | ✅ Borrador v0.1 | 🟡 Hipótesis | ⏳ Pendiente |
 | [Clúster 6: Comercio y Distribución](clusters/cluster-6-comercio-distribucion-produccion/README.md) | ✅ Borrador v0.1 | 🟡 Hipótesis | ⏳ Pendiente |
-| [Módulo: Inversiones y Liquidez](modulos/inversiones-y-liquidez/README.md) | ✅ Borrador v0.3 | 🟢 Cliente real | ⏳ Pendiente |
+| [Módulo: Inversiones y Liquidez](modulos/inversiones-y-liquidez/README.md) | ✅ Borrador v0.3 | 🟢 Cliente real | ✅ [SRS v1.0](modulos/inversiones-y-liquidez/02-srs/README.md); ⏳ modelado, arquitectura y UX |
 | [Cliente piloto](clientes/cliente-piloto/README.md) | ✅ Primera reunión, cuestionario (P3–P14) y ronda 2 de cierre (24/Nov/2026) | ⚙ Ronda 2 enviada con defaults; faltan voucher, recibo y póliza BVL | No aplica |
 
 ## Convenciones

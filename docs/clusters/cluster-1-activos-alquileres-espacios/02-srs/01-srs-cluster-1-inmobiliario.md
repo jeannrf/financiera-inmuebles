@@ -487,7 +487,7 @@ La cuota usa **solo los estados del núcleo** (`SRS-NUC-01` §3.2.4): `Pendiente
 | **Con pago parcial** | `0 < Σ aplicaciones verificadas < monto`. | Vista tipo tabla y estado de cuenta. |
 | **Con acuerdo** | Existe un `AcuerdoPago` en estado `Vigente` sobre la cuota. | Suspende la propuesta de incobrable (`C1-RN-45`). |
 | **Incobrable** | Estado `Anulada` con `motivo = incobrable` y una `DecisionIncobrable` declarada por el dueño. | Cierre de mes, historial, semáforo. |
-| **Incobrable no recuperable** | Incobrable cuyo período quedó `Cerrado` sin cobro. | Historial del inquilino (`C1-RN-48`). |
+| **Incobrable no recuperable** | Incobrable cuyo período quedó `Cerrado` sin cobro (si se cobra después, se registra recuperación en el mes abierto actual sin reabrir el mes cerrado). | Historial del inquilino (`C1-RN-48`). |
 
 "Por verificar" **no** es estado de la cuota: es estado del `Pago` (`NUC-I-04`). Mientras un voucher espera verificación, la cuota conserva su estado y su saldo.
 
@@ -501,16 +501,15 @@ stateDiagram-v2
     Parcial --> Vencida: pasa vence_en con saldo mayor a 0
     Vencida --> Parcial: abono verificado
     Vencida --> Pagada: liquidación del saldo
-    Vencida --> Anulada: dueño declara incobrable
-    Anulada --> Pagada: cobro posterior con reapertura C1-RN-48
+    Vencida --> Anulada: dueño declara incobrable (estado terminal)
     note right of Vencida
         Marca Morosa desde el día 7
         Marca Con acuerdo si hay AcuerdoPago vigente
     end note
     note right of Anulada
-        Motivo incobrable
+        Motivo incobrable (estado terminal)
         Conserva sus aplicaciones previas
-        Ver E.2-1
+        Si se cobra luego: recuperación en período abierto (C1-RN-48)
     end note
 ```
 
@@ -598,9 +597,9 @@ Al pasar a `Incumplido`, la cuota vuelve a ser candidata a la propuesta de incob
 
 ### 4.6 Mes (`Periodo` del núcleo)
 
-El ciclo es el del núcleo (`SRS-NUC-01` §3.2.4: `Abierto → EnCierre → Cerrado → Reabierto → Cerrado`). El paquete solo aporta:
+El ciclo es el del núcleo (`SRS-NUC-01` §3.2.4: `Abierto → EnCierre → Cerrado`, cierre definitivo sin reapertura para preservar el P&L en base caja `NUC-D-10`). El paquete solo aporta:
 - Las condiciones de cierre `E3` (sección 7.1 y `C1-RF-47`).
-- La autorización de reapertura `E3.autoriza_reapertura`, que solo devuelve `true` si el motivo apunta a una cuota **incobrable** de ese período con un pago registrado (`C1-RN-48`). La revisión de este diseño está en E.2-6.
+- La categoría de ingreso **"Recuperación de incobrable"** para que el `Dueño` registre cualquier cobro posterior en el período `Abierto` actual referenciando la cuota incobrable original vía `RefRegistro` (`C1-RN-48`, alineado con `NUC-Q-35` cerrada).
 
 ---
 
@@ -639,7 +638,7 @@ Prioridad MoSCoW y etapa según [06-requerimientos](../01-analisis-negocio/06-re
 | C1-RF-44 | Registrar mejoras | M | 2 | ESP | 5.4 |
 | ~~C1-RF-45~~ | ~~Valor actualizado con la UIT~~ | — | — | DESC | 1.3 |
 | C1-RF-46 | Rendimiento neto por m² | M | 2 | ESP | 5.5 |
-| C1-RF-47 | Cierre de mes y reapertura | S | 2 | ESP | 5.6 |
+| C1-RF-47 | Cierre de mes y recuperación de incobrables | S | 2 | ESP | 5.6 |
 | C1-RF-48 | Saludo de cumpleaños | C | 2 | ESP | 5.2 |
 | C1-RF-49 | Exportar reportes | S | 2 | ESP | 5.2 |
 | C1-RF-50 | Importar los Excel del cliente | S | 1 | ESP | 5.1 |
@@ -1699,35 +1698,37 @@ sequenceDiagram
         K4->>K9: Auditar cierre
         K4-->>D: Octubre Cerrado
     end
-    Note over D,K4: Reapertura solo por cobro de un incobrable de octubre (C1-RN-48, ver E.2-6)
+    Note over D,K4: Si luego se cobra un incobrable de octubre, el Dueño registra "Recuperación de incobrable" en el mes abierto actual sin reabrir octubre (C1-RN-48)
 ```
 
 ```text
 ID:            C1-RF-47
-Nombre:        Condiciones de cierre del mes y reapertura por cobro de incobrable
+Nombre:        Condiciones de cierre definitivo del mes y recuperación posterior de incobrable
 Capa:          3 (condiciones E3 del paquete)
 Prioridad:     S          Etapa: 2
-Origen:        [CONFIRMADO — 13/Nov/2026] C1-P-10, C1-RN-48; ⚙ C1-Q-71
-Descripción:   El núcleo ejecuta el cierre (NUC-RF-18) y exige que no haya pagos Por verificar. El motor aporta
-               `mcr.cuotas_del_periodo_emitidas`. El paquete aporta:
+Origen:        [CONFIRMADO — 13/Nov/2026] C1-P-10, C1-RN-48; ⚙ C1-Q-71 (armonizado con NUC-D-10 / NUC-Q-35)
+Descripción:   El núcleo ejecuta el cierre definitivo (NUC-RF-18) y exige que no haya pagos Por verificar.
+               El motor aporta `mcr.cuotas_del_periodo_emitidas`. El paquete aporta:
                (1) `c1.prorrateos_conciliados`: cada suministro con modalidad `prorrateo` tiene el recibo del
                    período y su prorrateo `Emitido` (C1-I-01).
                (2) `c1.cuotas_resueltas`: toda cuota del período en unidades del negocio está `Pagada` o
                    `Anulada` con motivo incobrable.
                (3) `c1.servicios_pagados` [PENDIENTE alinear, E.2-4]: el recibo de cada suministro del período
                    figura como pagado al proveedor (C1-RF-41). Desactivable por parámetro hasta resolverlo.
-               Cada condición devuelve la lista de pendientes con enlace. `autoriza_reapertura` devuelve `true`
-               solo si el motivo cita una cuota del período `Anulada` por incobrable que tiene un pago registrado;
-               solo el Dueño reabre (⚙ C1-Q-71). Al cerrarse el período, las cuotas incobrables sin cobro pasan a
-               "Incobrable no recuperable" (C1-RN-48).
-Apoya en:      NUC-RF-18, NUC-CU-14, E3, NUC-EV-13, NUC-EV-15
-Reglas:        C1-RN-48, NUC-RN-11, NUC-I-11
+               Cada condición devuelve la lista de pendientes con enlace. Al cerrarse el período, las cuotas
+               incobrables sin cobro quedan marcadas como "Incobrable no recuperable" y el mes NO se reabre
+               (protegiendo el P&L en base caja, NUC-D-10). Si el inquilino paga posteriormente esa deuda,
+               solo el Dueño puede registrar el cobro en el período `Abierto` actual bajo la categoría
+               "Recuperación de incobrable" enlazado vía `RefRegistro` a la cuota original y auditado (C1-RN-48).
+Apoya en:      NUC-RF-18, NUC-CU-14, E3, NUC-EV-13
+Reglas:        C1-RN-48, NUC-RN-11, NUC-D-10, NUC-I-05, NUC-I-11
 Criterio de aceptación:
   Dado octubre 2026 con el prorrateo de luz L2 aún Calculado y la cuota de "2B" Vencida con saldo S/ 1,300.00,
   cuando el Dueño intenta cerrar,
   entonces el cierre se rechaza listando "L2 · octubre sin emitir" y "2B · Alquiler · saldo S/ 1,300.00";
-  tras emitir L2 y declarar incobrable la cuota de "2B", el cierre procede;
-  si en diciembre el inquilino paga esa cuota, el Dueño puede reabrir octubre citándola y el Analista recibe HTTP 403 al intentarlo.
+  tras emitir L2 y declarar incobrable la cuota de "2B", el cierre procede de forma definitiva;
+  si en diciembre el inquilino paga esa deuda, octubre permanece cerrado e intacto y solo el Dueño registra
+  la "Recuperación de incobrable" en diciembre (el Analista recibe HTTP 403 al intentarlo).
 ```
 
 ---
@@ -1783,7 +1784,7 @@ Las reglas `C1-RN-03` a `C1-RN-51` vienen del [análisis](../01-analisis-negocio
 | C1-RN-45 | A los 7 días sin acuerdo de pago por partes, la cuota se propone como incobrable. | [CONFIRMADO] P12 | C1-RF-53, C1-RF-67 |
 | C1-RN-46 | Declarado el incobrable, se registra la suspensión de agua y luz (solo registro; riesgo legal documentado). | [CONFIRMADO] P12; C1-Q-67 | C1-RF-68 |
 | C1-RN-47 | El incobrable no se borra, baja la calificación y **lo decide el dueño** a propuesta del sistema. | [CONFIRMADO — Ronda 2] C1-Q-68 | C1-RF-53, C1-RF-36 |
-| C1-RN-48 | Un mes cerrado solo se reabre si se cobró un incobrable de ese mes; si no, la deuda es incobrable no recuperable. | [CONFIRMADO] C1-Q-15; ⚙ C1-Q-71 | C1-RF-47 |
+| C1-RN-48 | Un mes cerrado no se reabre (protege el P&L en base caja `NUC-D-10`); las deudas incobrables sin cobro al cierre quedan como incobrables no recuperables y, si se cobran posteriormente, solo el Dueño registra la "Recuperación de incobrable" en el período abierto actual referenciando la cuota original. | [CONFIRMADO] C1-Q-15; ⚙ C1-Q-71 (armonizado con NUC-Q-35) | C1-RF-47 |
 | C1-RN-49 | El rendimiento se compara con una tasa de plazo fijo que ingresa el analista. | [CONFIRMADO] C1-Q-37 | C1-RF-54 |
 | C1-RN-50 | El sistema no gestiona desalojos. | [CONFIRMADO] C1-Q-39 | §1.3 |
 | C1-RN-51 | El analista recibe y registra los pagos de servicios. | [CONFIRMADO] | C1-RF-69 |
@@ -1990,7 +1991,7 @@ Es el promedio ponderado por valor; no se promedian porcentajes.
 | **E1** | `c1.prorrateo_servicios` | Emite una obligación por unidad y concepto de cada prorrateo confirmado (y la del gas por traslado directo). Idempotente por `(linea_prorrateo_id)`. Se invoca en la ronda diaria y, a pedido, al confirmar el prorrateo. |
 | **E1** | `c1.cargo_reemplazo_limpieza` | Emite la cuota "Limpieza (reemplazo)" de un turno `Incumplido` con reemplazo registrado. Idempotente por `(turno_id)`. |
 | **E2** | `c1.indicador_ocupacion` | `IndicadorMeta("Ocupación", valor %, objetivo 100, semáforo, url lista de libres)` (C1-F-08). |
-| **E3** | `c1.prorrateos_conciliados`, `c1.cuotas_resueltas`, `c1.servicios_pagados` (pendiente E.2-4) y `autoriza_reapertura` | Condiciones de cierre y reapertura de C1-RF-47. |
+| **E3** | `c1.prorrateos_conciliados`, `c1.cuotas_resueltas` y `c1.servicios_pagados` (pendiente E.2-4) | Condiciones de cierre definitivo de C1-RF-47 (sin reapertura). |
 | **E4** | `{ modo: por_pago, permiso: finanzas.verificar_pago }` | Cada voucher se verifica individualmente (C1-RF-29). |
 | **E5** | Ver 7.3 | Escucha eventos del núcleo. |
 | **E6** | `c1.evaluar_morosidad` (diario), `c1.lista_semanal_cobros` (lunes), `c1.recordatorio_lecturas` (día de lectura), `c1.generar_turnos_limpieza` (día 25), `c1.saludo_cumpleanos` (diario), `c1.sugerir_meta_mensual` (día 1), `c1.vencer_turnos_limpieza` (diario) | Trabajos programados del paquete. |
@@ -2010,10 +2011,9 @@ Es el promedio ponderado por valor; no se promedian porcentajes.
 | Evento | Reacción del paquete |
 |--------|----------------------|
 | `obligacion.vencida` (`NUC-EV-06`) | Empieza a mostrar la cuota como Vencida en la tabla; la marca Morosa la pone `c1.evaluar_morosidad` al día 7 (E.2-5). |
-| `pago.verificado` (`NUC-EV-09`) | Revisa si un acuerdo de pago quedó cumplido; refresca la marca "Con pago parcial". |
+| `pago.verificado` (`NUC-EV-09`) | Revisa si un acuerdo de pago quedó cumplido; refresca la marca "Con pago parcial"; si corresponde a "Recuperación de incobrable", registra la recuperación en la ficha del inquilino enlazada a la cuota original. |
 | `obligacion.pagada` (`NUC-EV-07`) | Si la unidad tiene una suspensión abierta por esa cuota, avisa que corresponde reponer (C1-RF-68). Cierra el acuerdo como `Cumplido`. |
 | `periodo.cerrado` (`NUC-EV-13`) | Marca como "Incobrable no recuperable" las cuotas incobrables del período sin cobro. |
-| `periodo.reabierto` (`NUC-EV-15`) | Registra en la ficha del inquilino que su incobrable está en recuperación. |
 
 Del **motor** el paquete usa servicios, no eventos: crear y activar contratos (`MCR-RF-01`), leer la tarifa vigente (`MCR-RN-03`), listar contratos vigentes por `objeto_ref` (ocupación) y la vista de línea de tiempo (`MCR-RF-10`).
 
@@ -2069,9 +2069,8 @@ extension_e3_cierre:
   - "c1.prorrateos_conciliados"
   - "c1.cuotas_resueltas"
   - "c1.servicios_pagados"           # E.2-4: alcance por confirmar; desactivable por parámetro
-extension_e3_reapertura: "c1.autoriza_reapertura_por_incobrable_cobrado"
 extension_e4_verificacion: { modo: "por_pago", permiso: "finanzas.verificar_pago" }
-extension_e5_eventos: ["pago.verificado", "obligacion.vencida", "obligacion.pagada", "periodo.cerrado", "periodo.reabierto"]
+extension_e5_eventos: ["pago.verificado", "obligacion.vencida", "obligacion.pagada", "periodo.cerrado"]
 extension_e6_trabajos:
   - { codigo: "c1.evaluar_morosidad", frecuencia: "diaria" }
   - { codigo: "c1.lista_semanal_cobros", dia_semana: 1 }
@@ -2210,7 +2209,7 @@ plantillas_documento: ["c1.estado_cuenta_inquilino", "c1.resumen_servicios", "c1
 | **C1-S13** | Rotación de limpieza con 4 departamentos y una cochera; turno de "2A" Incumplido con reemplazo. | Orden 1A, 1B, 2A, 2B, 1A sin la cochera; cuota de S/ 40.00 a "2A"; un segundo reemplazo se rechaza. | C1-RF-43, C1-RN-62 |
 | **C1-S14** | Rendimiento de "1A" y "2B", comparación con 5.75 % y mejora de S/ 50,000.00. | 1A: 0.46 % mensual, 5.56 % anual, −0.19 pp; agregado 5.63 %; recuperación de 17.86 a 19.64 años sin cambiar el rendimiento. | C1-RF-44, 46, 54; C1-F-04 a C1-F-07, C1-F-12 |
 | **C1-S15** | Tablero con 10 de 11 unidades ocupadas y luego una en mantenimiento. | 90.91 % y luego 90.00 %, en rojo, con la lista de libres. | C1-RF-62, C1-F-08 |
-| **C1-S16** | Cierre de octubre con un prorrateo sin emitir y una cuota vencida; luego reapertura por cobro de incobrable. | Cierre rechazado con 2 pendientes; procede tras resolverlos; solo el Dueño reabre citando la cuota. | C1-RF-47, C1-RN-48 |
+| **C1-S16** | Cierre de octubre con un prorrateo sin emitir y una cuota vencida; luego cobro en diciembre de esa cuota declarada incobrable. | Cierre rechazado con 2 pendientes; procede de forma definitiva tras resolverlos; en diciembre solo el Dueño registra "Recuperación de incobrable" en el mes abierto sin reabrir octubre (Analista recibe HTTP 403). | C1-RF-47, C1-RN-48 |
 | **C1-S17** | Importación del Excel con "SEGUNDO PISO A", "30 de cada Mes", columna sin encabezado y una fila sin DNI. | Vista previa con 2A piso 2, día 30, teléfono, febrero pendiente; la fila sin DNI bloquea la confirmación. | C1-RF-50, C1-RF-71 |
 | **C1-S18** | Subir la copia del DNI sin consentimiento y leerla con un cargo sin permiso. | Carga rechazada; lectura con HTTP 403; la descarga autorizada queda auditada. | C1-RF-23, C1-RNF-01 |
 
@@ -2278,7 +2277,7 @@ No se resuelven aquí. Cada uno lleva la propuesta de este SRS.
 | 3 | El ejemplo YAML del núcleo pone `c1.cuotas_emitidas` en el `E3` del paquete, que repite `mcr.cuotas_del_periodo_emitidas`. | Dejarlo solo en el motor y quitarlo del ejemplo del núcleo. |
 | 4 | `c1.servicios_pagados` del ejemplo del núcleo no coincide con C1-P-10, que habla de "servicios totalmente prorrateados"; C1-RF-47 sí dice "servicios pagados". | Confirmar si se refiere al pago del recibo al proveedor (C1-RF-41). Mientras tanto se implementa así y desactivable por parámetro. |
 | 5 | `obligacion.vencida` se emite el día 0, pero la marca Morosa y la propuesta de incobrable son del día 7. | Que el día 7 lo resuelva el trabajo `E6 c1.evaluar_morosidad` (como se especifica) y no un evento; o que el núcleo emita `obligacion.vencida` con `dias_atraso` en el payload para cada `ReglaAlerta`. |
-| 6 | **Reapertura y base caja.** En un P&L de caja, el cobro en diciembre de un incobrable de octubre es ingreso de diciembre, período abierto. Reabrir octubre cambia un mes cerrado, y aplicar un pago a una cuota `Anulada` no está definido en el núcleo (`NUC-Q-35`). | Registrar el cobro en el período abierto como "recuperación de incobrable" (`Anulada → Pagada` sin reabrir). Hasta decidirlo, este SRS especifica la reapertura que confirmó el cliente (C1-RN-48). |
+| ~~6~~ | **Reapertura y base caja (Resuelto).** En un P&L de caja (`NUC-D-10`), el cobro en diciembre de un incobrable de octubre es ingreso de diciembre. | **Alineado con `SRS-NUC-01` (`NUC-Q-35` cerrada):** el mes cerrado nunca se reabre; solo el Dueño registra "Recuperación de incobrable" en el período abierto actual enlazada vía `RefRegistro` a la cuota `Anulada` original (`C1-RF-47`, `C1-RN-48`). |
 | 7 | La clase `Contacto` del núcleo no tiene teléfono ni correo, aunque K7 envía correos a contrapartes. | Agregar `telefono` y `correo` como campos base del contacto en `FIN-07`. |
 | 8 | `NUC-RN-30` prohíbe toda suma al operador; el resumen de servicios y el estado de cuenta muestran el total de **un** inquilino. | Aclarar en el núcleo que una suma limitada a una sola contraparte es un monto individual (C1-RN-57). |
 | 9 | La tarjeta del tablero compara "cobrado del mes" (todos los ingresos, incluidos los servicios que solo se trasladan) contra una meta de alquileres. | Que la plantilla pueda declarar qué categorías cuentan contra el objetivo (en C1: "Alquiler"). |
