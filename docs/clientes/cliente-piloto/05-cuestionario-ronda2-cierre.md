@@ -53,7 +53,7 @@ John, Jeanpier e Ilia
 | # | ID | Pregunta | ⚙ Propuesta por defecto |
 |---|----|----------|-------------------------|
 | 4 | [C1-Q-73](../../clusters/cluster-1-activos-alquileres-espacios/01-analisis-negocio/08-preguntas-abiertas.md) | ¿8 o 9 departamentos? ¿El puesto de mercado paga servicios o mantenimiento? | Se cargan las unidades del Excel; el puesto paga **solo alquiler** |
-| 5 | [INV-Q-27](../../modulos/inversiones-y-liquidez/01-analisis-negocio/08-preguntas-abiertas.md) | Póliza BVL de muestra y comisión del bróker | Comisiones como **parámetros editables por operación** (SAB, BVL, CAVALI, SMV, IGV) |
+| 5 | [INV-Q-27](../../modulos/inversiones-y-liquidez/01-analisis-negocio/08-preguntas-abiertas.md) | Póliza BVL de muestra y comisión del bróker | Comisiones como **parámetros editables por operación** (SAB, BVL, CAVALI, SMV, IGV). 🟢 **30/Nov:** pólizas recibidas; SAB 0.43 % |
 
 ### Bloque C: Detalles con default (se aplican si no objeta)
 
@@ -106,6 +106,6 @@ Respuestas del cliente que cierran parte de la lista del issue sin necesidad de 
 | Excel de agua y luz (`agua_luz.jpg`) | ✅ Recibido (captura) | [03-configuración, 3.2.2 y 3.2.3](03-configuracion-y-datos.md#322-tabla-de-agua-agua_luzjpg-parte-superior) |
 | Voucher de pago típico (Yape, Plin o transferencia) | ⏳ Pendiente | — |
 | Recibo real del proveedor (Sedapal, Enel o Luz del Sur) | ⏳ Pendiente | — |
-| Póliza de compra o venta BVL | ⏳ Pendiente (punto 7 del mensaje) | [03-configuración, 3.2.4](03-configuracion-y-datos.md#324-póliza-de-la-bvl) |
+| Póliza de compra o venta BVL | ✅ Recibidas (30/Nov): una de compra y una de venta | [03-configuración, 3.2.4](03-configuracion-y-datos.md#324-póliza-de-la-bvl) |
 
 > Los datos personales de los Excel (nombres, DNI, teléfonos) **no se copian** al repositorio; solo su estructura.

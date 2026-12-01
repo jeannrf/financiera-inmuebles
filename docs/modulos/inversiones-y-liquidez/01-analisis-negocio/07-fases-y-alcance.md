@@ -7,7 +7,7 @@
 **Fuera de alcance:**
 
 - Conexión automática con bancos o brókers (no suele haber API pública). El registro es **manual** en las etapas 1 y 2.
-- Precios de acciones en tiempo real: se valoriza con el último precio ingresado.
+- Precios de acciones en tiempo real. ~~Se valoriza con el último precio ingresado.~~ No se valoriza la cartera (INV-RN-34); el precio manual solo sirve para la alerta de ±5 % ([SRS, INV-D-07](../02-srs/01-srs-inversiones-y-liquidez.md)).
 - Declaración tributaria automática ante SUNAT.
 - Recomendar inversiones: el sistema ordena e informa; la decisión es del dueño.
 

@@ -179,7 +179,7 @@ Quedamos a su disposición para coordinar la recepción de los archivos. ¡Mucha
   2. Para las acciones que mantiene compradas y que aún no ha vendido, ¿desea visualizar en el panel una ganancia estimada "en papel" actualizando usted periódicamente el precio de mercado?
 - **Impacto:** Define la necesidad de soporte multimoneda (con tipo de cambio referencial) y la vista de patrimonio total en el tablero.
 - **✅ Propuesta recomendada por el equipo (Se aplicará por defecto si está de acuerdo):**  
-  1. El módulo admitirá operaciones tanto en **Soles (S/)** como en **Dólares (US$)**, mostrando los saldos en su moneda de origen y ofreciendo un totalizador consolidado al tipo de cambio del día ingresado por el usuario.  
+  1. El módulo admitirá operaciones tanto en **Soles (S/)** como en **Dólares (US$)**, mostrando los saldos en su moneda de origen ~~y ofreciendo un totalizador consolidado al tipo de cambio del día ingresado por el usuario~~. *(30/Nov: el cliente prefiere ver S/ y US$ **por separado**, sin consolidar; ver INV-Q-20.)*  
   2. Para las acciones vigentes en portafolio, el sistema mostrará el costo promedio de compra y permitirá ingresar el precio actual de bolsa para proyectar la ganancia o pérdida no realizada, ayudándole a decidir cuándo liquidar una posición para transferir los fondos a instrumentos más rentables.
 
 

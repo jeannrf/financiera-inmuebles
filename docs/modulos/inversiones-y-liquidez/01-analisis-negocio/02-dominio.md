@@ -44,12 +44,13 @@ Además, a fin de año necesita un **reporte de ganancias de trading** para decl
 ## 2.4 Entidades preliminares
 
 - **Entidad financiera** (banco, caja, bróker).
-- **Cuenta bancaria**: saldo, TEA y movimientos o actualizaciones de saldo [PREGUNTA INV-Q-22: ¿se registran movimientos o solo saldos actualizados a mano?].
+- **Cuenta bancaria**: TEA y **saldo actualizado cada mes** (historial de saldos mensuales, sin movimientos) [CONFIRMADO — INV-Q-22].
 - **Depósito a plazo**: monto, TEA, fechas e interés esperado.
 - **Acción / Valor**: emisor, ticker (nemónico BVL), moneda.
-- **Operación bursátil**: tipo (compra o venta), fecha, cantidad, precio de bolsa, comisiones, impuestos y monto real.
+- **Operación bursátil**: tipo (compra o venta), modalidad (contado o day trading), fecha, cantidad, precio de bolsa, **costos por concepto** (SAB, BVL, CAVALI, fondo de garantía, SMV, subtotal, IGV) y monto real.
+- **Tarifario de SAB**: por concepto, tasa por tramo de monto y modalidad, mínimo por moneda, afecto o no a IGV y fecha de vigencia [PROPUESTO — INV-RF-75].
 - **Posición**: cantidad en cartera y costo promedio [INFERIDO]. **Sin** ganancia estimada (P14).
-- **Tipo de cambio**: fecha y valor S/ por US$, ingresado por el dueño, para consolidar en soles [PROPUESTO → INV-Q-20].
+- **Tipo de cambio**: fecha y valor S/ por US$. ~~Para consolidar en soles~~ (no se consolida, INV-Q-20); solo para el reporte tributario [PREGUNTA INV-Q-43].
 - **Dividendo / Utilidad recibida**: fecha, acción y monto.
 - **Objetivo financiero** del negocio, para el tablero.
 

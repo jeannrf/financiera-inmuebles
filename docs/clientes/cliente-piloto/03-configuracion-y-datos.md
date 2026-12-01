@@ -99,8 +99,27 @@ el total de gas (S/ 141.00), el total de luz y gas (S/ 665.00) y el **total de s
 
 ### 3.2.4 Póliza de la BVL
 
-⏳ **Pendiente de recibir** ([INV-Q-27](../../modulos/inversiones-y-liquidez/01-analisis-negocio/08-preguntas-abiertas.md)). Sin ella, las
-comisiones (SAB, BVL, CAVALI, SMV e IGV) quedan como **parámetros editables por operación**, según la propuesta del cuestionario (P13).
+✅ **Recibidas (30/Nov/2026):** una póliza de compra y una de venta, en soles. El análisis completo está en
+[INV-C3](../../modulos/inversiones-y-liquidez/01-analisis-negocio/05-reglas-de-negocio-y-calculos.md#inv-c3-operación-bursátil-trading).
+
+**Estructura de la póliza** (filas, en este orden):
+
+| Fila | % impreso | Parámetro para el piloto |
+|------|-----------|--------------------------|
+| COMISIÓN SAB | 0.43001 % / 0.43004 % (efectivo) | **0.43 %** del monto negociado; mínimo desconocido |
+| COMISIÓN BVL | "0-.02745 %" / 0.02100 % | **0.021 %** |
+| CONTRIBUTION CAVALI | 0.04095 % | **0.04095 %**, mínimo **S/ 5** por póliza |
+| COMISIÓN SMV | 0.01350 % | **0.0135 %**, sin IGV |
+| FONDO DE LIQUIDACIÓN | — | 0 |
+| FONDO DE GARANTÍA | 0.00750 % | **0.0075 %** |
+| SUBTOTAL | — | Monto negociado **+** costos (compra) o **−** costos (venta) |
+| IGV | 18.00000 % | 18 % sobre SAB + BVL + CAVALI + fondo de garantía |
+| IMPORTE NETO | — | Subtotal + IGV (compra) o − IGV (venta), con moneda (PEN) |
+
+- El costo total fue de **~0.6 %** del monto en cada operación (compra S/ 74.78 sobre S/ 12 402; venta S/ 67.57 sobre S/ 11 120).
+  Esto responde a INV-Q-27: la SAB cobra **0.43 %**, no 2 % ni 0.2 %.
+- La captura **no** muestra cantidad, precio, acción ni fecha; el registro en el sistema debe pedirlos aparte.
+- En la compra hay diferencias de 1–2 céntimos (CAVALI, SMV, IGV) frente al recálculo [PREGUNTA INV-Q-46].
 
 ## 3.3 Datos de ejemplo de la reunión (referencia, no reales)
 

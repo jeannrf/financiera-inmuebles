@@ -3,7 +3,13 @@
 | Término | Definición |
 |---------|------------|
 | **Bróker / SAB** | Sociedad Agente de Bolsa: intermediario que ejecuta las órdenes de compra y venta y cobra una comisión (por ejemplo, Trii, Renta 4). |
-| **BV (en la PPT)** | Bolsa de Valores; por confirmar frente a *book value* ([INV-Q-41](08-preguntas-abiertas.md)). |
+| **BV (en la PPT)** | Bolsa de Valores: el **precio de bolsa**, sin comisiones [CONFIRMADO — [INV-Q-41](08-preguntas-abiertas.md)]. |
+| **Day trading** | Comprar y vender la misma acción el mismo día. Algunas tarifas (SAB, BVL, CAVALI) son menores en esta modalidad. |
+| **Fondo de garantía** | Aporte por operación (% del monto) que respalda el cumplimiento de las liquidaciones en bolsa. |
+| **Fondo de liquidación** | Concepto de la póliza; en 0.00 en las pólizas del cliente ([INV-Q-46](08-preguntas-abiertas.md)). |
+| **Importe neto** | Total de la póliza: en la compra, lo que se paga (monto + costos + IGV); en la venta, lo que se recibe (monto − costos − IGV). |
+| **Póliza** | Comprobante que emite la SAB por cada compra o venta, con el precio y el desglose de costos. |
+| **Tarifario de SAB** | Lista de comisiones de una SAB, registrada en la SMV: tasas por tramo, mínimos y modalidades. |
 | **BVL** | Bolsa de Valores de Lima, mercado donde se compran y venden acciones peruanas. |
 | **CAVALI** | Institución de compensación y liquidación de valores; cobra una tarifa por operación. |
 | **Comparabien** | Sitio web peruano (comparabien.com) para comparar tasas de ahorro y plazos fijos. |

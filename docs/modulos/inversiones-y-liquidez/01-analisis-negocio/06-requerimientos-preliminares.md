@@ -4,14 +4,15 @@ Prioridad **MoSCoW**. La columna **Etapa** remite a [07-fases-y-alcance.md](07-f
 
 | ID | Requerimiento | Prioridad | Etapa |
 |----|---------------|:---------:|:-----:|
-| INV-RF-60 | Registrar cuentas bancarias (entidad, moneda, saldo, TEA) | M | 2 |
+| INV-RF-60 | Registrar cuentas bancarias (entidad, moneda, saldo, TEA) y **actualizar el saldo cada mes**, sin movimientos [CONFIRMADO — INV-Q-22] | M | 2 |
 | INV-RF-61 | Registrar plazos fijos (monto, TEA, apertura, vencimiento) y calcular el interés esperado | M | 2 |
 | INV-RF-62 | Alerta de vencimiento de plazo fijo | S | 2 |
-| INV-RF-63 | Registrar operaciones de bolsa (compra y venta, cantidad, precio, comisiones, impuestos) | M | 2 |
+| INV-RF-63 | Registrar operaciones de bolsa (compra y venta, modalidad, cantidad, precio de bolsa) con los **costos por concepto de la póliza** (SAB, BVL, CAVALI, SMV, fondo de liquidación, fondo de garantía, subtotal, IGV e importe neto, como en la [póliza real](../../../clientes/cliente-piloto/03-configuracion-y-datos.md#324-póliza-de-la-bvl)), propuestos por el sistema y editables (INV-RN-35) | M | 2 |
 | INV-RF-64 | Registrar dividendos o utilidades recibidos | S | 2 |
 | INV-RF-65 | Calcular la ganancia o pérdida y el rendimiento % por operación, por acción y total, incluyendo utilidades, y su **equivalente anual con regla de tres** mostrando los días de la operación [CONFIRMADO — P13] | M | 2 |
-| INV-RF-66 | Resumen financiero: total por tipo de instrumento **y por moneda (S/ y US$)**, rendimiento ponderado y ranking por % anual [CONFIRMADO — P14] | M | 2 |
-| INV-RF-74 | Registrar la **moneda** (S/ o US$) de cada cuenta, depósito y operación, y el **tipo de cambio** cuando se consolide en soles [CONFIRMADO — P14] | M | 2 |
+| INV-RF-66 | Resumen financiero: total por tipo de instrumento, rendimiento ponderado y ranking por % anual, **por separado en S/ y en US$**, sin consolidar [CONFIRMADO — P14, INV-Q-20] | M | 2 |
+| INV-RF-74 | Registrar la **moneda** (S/ o US$) de cada cuenta, depósito y operación. ~~Tipo de cambio para consolidar en soles~~: no se consolida; el tipo de cambio solo se usa en el reporte tributario (INV-Q-43) [CONFIRMADO — P14, INV-Q-20] | M | 2 |
+| INV-RF-75 | Mantener el **tarifario de cada SAB** que use la organización: por concepto, tasa por tramo de monto y modalidad (contado o day trading), mínimo por moneda, afecto a IGV y fecha de vigencia. Se usa para proponer los costos de INV-RF-63 [PROPUESTO — investigación 30/Nov, INV-Q-45] | S | 2 |
 | INV-RF-67 | **Reporte anual** de ganancias de capital para el impuesto a la renta | M | 2 |
 | INV-RF-68 | Activar el módulo por organización, con su propia tarjeta en el tablero | M | 2 |
 | INV-RF-69 | Publicar la tasa ponderada para otros paquetes *(C1 ya no la usa: compara con una tasa media que ingresa el analista, C1-RN-49)* | **W** | Futuro |

@@ -8,4 +8,4 @@
 3. Emite alertas automáticas ante el próximo vencimiento de un depósito a plazo fijo.
 4. Al cierre del año fiscal, genera el **Reporte de Ganancias de Capital y Trading**, determinando la base imponible neta para el pago del Impuesto a la Renta de segunda categoría / capital.
 
-> **Actualización:** C1-P-09 usa la tasa ponderada de este proceso para comparar inmuebles y plazos fijos.
+> ~~**Actualización:** C1-P-09 usa la tasa ponderada de este proceso para comparar inmuebles y plazos fijos.~~ Superado: C1 usa una tasa media manual (C1-RN-49); la tasa ponderada queda como contrato futuro ([INV-RF-69 en el SRS](../02-srs/01-srs-inversiones-y-liquidez.md)).
