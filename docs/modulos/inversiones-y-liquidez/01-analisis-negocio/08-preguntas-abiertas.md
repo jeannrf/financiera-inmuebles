@@ -20,7 +20,7 @@
 | ID | Pregunta |
 |----|----------|
 | INV-Q-42 | En "compro a x y vendo a y", ¿x e y incluyen las comisiones del bróker (precio real) o son precios de bolsa? ¿El tiempo t se cuenta en días calendario (base 365)?  ⚙ **Default aplicado para SRS ([ronda 2](../../../clientes/cliente-piloto/05-cuestionario-ronda2-cierre.md)):** con comisiones; días calendario, base 365. |
-| INV-Q-43 | Para el reporte del impuesto, ¿cómo se pasan a soles las ganancias en dólares? (Validar con el contador.) |
+| ~~INV-Q-43~~ | ~~Para el reporte del impuesto, ¿cómo se pasan a soles las ganancias en dólares?~~ 🟢 **Decidida por el equipo (29/Dic/2026):** no se pasan; las ventas en dólares se quedan en dólares en una sección aparte y el contador las convierte al declarar (INV-RN-48). |
 | INV-Q-44 | La alerta de ±5 % del precio ([INV-RF-72](06-requerimientos-preliminares.md)) necesita el precio actual de las acciones en cartera. Como no quiere ver la ganancia estimada, ¿se mantiene esa alerta?  ⚙ **Default aplicado para SRS ([ronda 2](../../../clientes/cliente-piloto/05-cuestionario-ronda2-cierre.md)):** se mantiene, sin mostrar ganancia estimada. |
 
 ## Tras revisar la estructura de costos de la póliza (30/Nov/2026)
@@ -39,4 +39,5 @@ Cada una tiene un default aplicado en el [SRS del módulo, Apéndice D.2](../02-
 | INV-Q-47 | La alerta de ±5 %, ¿se compara con el **cierre anterior** que usted registró o con su **precio de compra**?  ⚙ **Default para SRS:** cierre anterior; si no hay, precio de bolsa promedio de compra (INV-RN-44). |
 | INV-Q-48 | Si compra la misma acción en dos fechas y vende solo una parte, ¿está de acuerdo con usar el **costo promedio** de todas las compras (con comisiones) y repartir los dividendos en proporción?  ⚙ **Default para SRS:** sí (INV-RN-43); validar también con el contador. |
 | INV-Q-49 | ¿Delegará al analista la digitación de pólizas o saldos? (Nunca vería totales ni rendimientos.)  ⚙ **Default para SRS:** sin acceso; permiso configurable de solo registro (INV-RN-40). |
-| INV-Q-50 ⭐ | **Contador:** tasa efectiva del impuesto por venta de valores, deducción anual en UIT aplicable, regla de pérdidas por recompra en 30 días y costo computable promedio.  ⚙ **Default para SRS:** 5 %, deducción 0, pérdidas solo marcadas, costo promedio; todo como parámetro en K9. |
+| ~~INV-Q-50~~ | ~~**Contador:** tasa efectiva del impuesto por venta de valores, deducción anual en UIT aplicable, regla de pérdidas por recompra en 30 días y costo computable promedio.~~  **Descartada (29/Dic/2026):** el sistema no calcula el impuesto; solo resume el año y registra lo pagado. |
+| INV-Q-51 ⭐ | ¿Dónde ve usted las **retenciones que le hace CAVALI** en cada venta y sus constancias? ¿Tiene registrado en CAVALI el **costo** de sus acciones? (Si no, CAVALI retiene sobre el precio total.)  ⚙ **Default para SRS:** el Dueño registra a mano cada retención o el total del año (INV-RF-76). |
