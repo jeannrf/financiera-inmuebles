@@ -1,26 +1,23 @@
 # 04-arquitectura (general)
 
-_Pendiente: C4 del núcleo, los puntos de extensión y las decisiones técnicas (ADR)._
+Arquitectura técnica v1.0 de la plataforma SaaS transversal (`FIN-9`). Las reglas de capas nacen de [02-dominio-nucleo.md](../01-analisis-negocio/02-dominio-nucleo.md) y los contratos funcionales de [SRS-NUC-01](../02-srs/01-srs-nucleo-saas.md).
 
-Las reglas de capas están en [02-dominio-nucleo.md](../01-analisis-negocio/02-dominio-nucleo.md). La arquitectura de cada clúster documenta
-**solo lo que agrega** a este núcleo.
+> **Regla contra la duplicación:** la arquitectura de cada clúster (`docs/clusters/*/04-arquitectura/`) y de cada módulo extra (`docs/modulos/*/04-arquitectura/`) documenta **solo lo que agrega** a este núcleo y referencia los contratos aquí definidos.
 
-## Recomendación técnica preliminar (para discutir en la arquitectura)
+## Documentos de Arquitectura v1.0
 
-- ~~**Aplicación web** (responsiva) en lugar de una app de escritorio~~ → reemplazado por la sección
-  [Modelo de despliegue pedido por el cliente](#modelo-de-despliegue-pedido-por-el-cliente-cli-q-04-respondida-el-10112026).
-- **Base de datos relacional (SQL)**, por ejemplo PostgreSQL o MySQL, ya que el dominio es muy relacional.
-- **Tareas programadas** (cron o scheduler) para las cuotas y alertas, y un servicio de correo transaccional.
-- **Almacenamiento de archivos** fuera de la base de datos (disco o almacenamiento de objetos), con acceso protegido.
-- **Monolito modular**: un núcleo (negocios, usuarios, roles, documentos, alertas) y módulos (inmobiliario,
-  financiero), lo que deja preparado el crecimiento a N negocios sin complicar el despliegue.
+| Documento | Código | Qué cubre | Estado |
+|-----------|--------|-----------|--------|
+| [01-arquitectura-c4-saas.md](./01-arquitectura-c4-saas.md) | `ARQ-NUC-01` | Modelo C4 (Nivel 1 Contexto, Nivel 2 Contenedores y Despliegue en servidores del equipo, Nivel 3 Componentes del Monolito Modular), vistas dinámicas (RLS, Outbox, Planificador) y hoja de ruta E1–E3+. | ✅ v1.0 (`FIN-9`) |
+| [02-puntos-de-extension-y-contratos.md](./02-puntos-de-extension-y-contratos.md) | `ARQ-EXT-02` | Contratos técnicos de los **7 puntos de extensión (`E1`–`E7`)**, **4 declaraciones estáticas (`D1`–`D4`)**, polimorfismo `RefRegistro`, validación JSON Schema, *Transactional Outbox* y matriz de integración real (`MCR`, `C1` e `INV`). | ✅ v1.0 (`FIN-9`) |
 
-## Decisiones que agrega el modelo SaaS (para discutir) [INFERIDO]
+## Registros de Decisiones de Arquitectura (ADRs)
 
-- ~~**Aplicación web:** queda decidida por el modelo SaaS~~. Ver la sección siguiente: el cliente pidió también escritorio y servidores.
-- **Multi-tenancy:** una sola base de datos con `organizacion_id` y seguridad a nivel de fila, hasta que algún cliente exija otra cosa. *(Con servidores por cliente, la RLS se mantiene igual: protege si luego se agrupan clientes en un mismo servidor.)*
-- **Monolito modular:** núcleo, motores y paquetes como módulos del mismo código, con dependencias comprobadas automáticamente.
-- **Metadatos:** archivos versionados en el repositorio para las plantillas; columnas JSON validadas para campos adicionales.
+| ADR | Decisión | Estado |
+|-----|----------|--------|
+| [ADR-001](./adr/001-monolito-modular-single-codebase.md) | Monolito Modular *Single-Codebase* con separación de 5 capas y verificación de fronteras en CI | ✅ Aceptado |
+| [ADR-002](./adr/002-aislamiento-multitenant-postgresql-rls.md) | Aislamiento multi-tenant en base de datos compartida mediante PostgreSQL `FORCE ROW LEVEL SECURITY` y `SET LOCAL` | ✅ Aceptado |
+| [ADR-003](./adr/003-stack-web-bajo-costo-servidores-equipo.md) | Stack Web unificado de bajo costo (TypeScript + PostgreSQL 16+ + Docker Compose + Tauri/Electron E3+) en servidores operados por el equipo | ✅ Aceptado |
 
 ## Modelo de despliegue pedido por el cliente (CLI-Q-04, respondida el 10/11/2026)
 
