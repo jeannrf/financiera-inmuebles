@@ -38,7 +38,8 @@ Además, a fin de año necesita un **reporte de ganancias de trading** para decl
 | **Resumen financiero** | Monto en cuentas + monto en plazos fijos + monto en bolsa = **total** (por ejemplo, S/ 300 000), con su rendimiento promedio ponderado |
 | **Por instrumento** | Monto, % de rendimiento, plazo (indefinido o fecha de vencimiento), ganancia esperada o realizada |
 | **Ranking** | Ordenar los instrumentos por rendimiento, para identificar los que rinden menos |
-| **Reporte tributario anual** | Ganancias y pérdidas realizadas de trading en el año, base imponible e impuesto estimado |
+| ~~**Reporte tributario anual**~~ **Resumen anual** | ~~Ganancias y pérdidas realizadas de trading en el año, base imponible e impuesto estimado~~ Resultados realizados del año por moneda; no calcula impuestos (29/Dic/2026) |
+| **Impuesto pagado** | Lo que el Dueño pagó a SUNAT en un año (retención CAVALI, pago de la declaración, devolución), con constancia; se conserva 10 años |
 | **Comparación con el inmobiliario** | El rendimiento de cada inmueble frente a la tasa de un plazo fijo [INFERIDO; el cliente hizo esta comparación en la reunión] |
 
 ## 2.4 Entidades preliminares
@@ -50,7 +51,7 @@ Además, a fin de año necesita un **reporte de ganancias de trading** para decl
 - **Operación bursátil**: tipo (compra o venta), modalidad (contado o day trading), fecha, cantidad, precio de bolsa, **costos por concepto** (SAB, BVL, CAVALI, fondo de garantía, SMV, subtotal, IGV) y monto real.
 - **Tarifario de SAB**: por concepto, tasa por tramo de monto y modalidad, mínimo por moneda, afecto o no a IGV y fecha de vigencia [PROPUESTO — INV-RF-75].
 - **Posición**: cantidad en cartera y costo promedio [INFERIDO]. **Sin** ganancia estimada (P14).
-- **Tipo de cambio**: fecha y valor S/ por US$. ~~Para consolidar en soles~~ (no se consolida, INV-Q-20); solo para el reporte tributario [PREGUNTA INV-Q-43].
+- ~~**Tipo de cambio**: fecha y valor S/ por US$, para consolidar en soles o para el reporte tributario.~~ **Descartado (29/Dic/2026):** el módulo no usa tipo de cambio; las operaciones en dólares se quedan en dólares (INV-Q-20, INV-Q-43).
 - **Dividendo / Utilidad recibida**: fecha, acción y monto.
 - **Objetivo financiero** del negocio, para el tablero.
 

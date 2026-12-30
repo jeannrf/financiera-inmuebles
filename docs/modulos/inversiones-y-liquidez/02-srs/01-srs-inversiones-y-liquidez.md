@@ -41,7 +41,7 @@ interfaces con el núcleo, invariantes y restricciones del **Módulo Complementa
 Está dirigido a:
 - **Equipo de ingeniería**, como contrato de implementación de `modulos/inversiones-y-liquidez` y de sus pruebas automatizadas.
 - **Equipo de QA**, como línea base para verificar los cálculos financieros (`INV-C1` a `INV-C6`) contra las pólizas reales del piloto.
-- **Contador o asesor tributario**, que debe validar los puntos marcados en el Apéndice D antes de liberar el reporte tributario.
+- **Contador o asesor tributario**, que debe confirmar que el resumen anual le sirve para preparar la declaración (Apéndice D).
 
 Este SRS **no repite** lo que ya especifica el [SRS del Núcleo](../../../general/02-srs/01-srs-nucleo-saas.md) (`SRS-NUC-01`):
 autenticación, RBAC, aislamiento multi-tenant, auditoría, documentos, alertas, notificaciones, despliegue y RNF transversales.
@@ -57,9 +57,10 @@ repartido en tres tipos de instrumento:
 3. **Operaciones en la Bolsa de Valores de Lima (BVL)**: compras y ventas registradas **desde la póliza** de la SAB, con el
    desglose de comisión SAB, comisión BVL, contribución CAVALI, comisión SMV, fondo de liquidación, fondo de garantía e IGV.
 
-Sobre ese registro, el módulo calcula el **rendimiento** de cada instrumento, un **ranking de rentabilidad**, la ganancia
-**mensual y anual realizada**, y el **reporte tributario anual de rentas de 2da categoría** por venta de valores. Todo se
-presenta **por separado en soles y en dólares** (sin consolidar).
+Sobre ese registro, el módulo calcula el **rendimiento** de cada instrumento, un **ranking de rentabilidad** y la ganancia
+**mensual y anual realizada**. Además arma un **resumen anual** de ventas, dividendos e intereses para la declaración, y
+guarda los **impuestos que el Dueño pagó** (retenciones de CAVALI y pago anual a SUNAT) con un historial de 10 años. El
+módulo **no calcula** el impuesto a la renta. Todo se presenta **por separado en soles y en dólares** (sin consolidar).
 
 #### Objetivos del módulo (`OE-INV`)
 
@@ -68,15 +69,15 @@ presenta **por separado en soles y en dólares** (sin consolidar).
 | `OE-INV-01` | Ver de un vistazo cuánto hay en cada instrumento y cuánto rinde (%) | `M2`, `M3`, `M4`, `M6` |
 | `OE-INV-02` | Ordenar los instrumentos por rentabilidad para decidir dónde mover el dinero | `M6` |
 | `OE-INV-03` | Alertar los vencimientos de plazos fijos | `M3` |
-| `OE-INV-04` | Generar el reporte anual de ganancias de capital para el impuesto a la renta | `M7` |
+| `OE-INV-04` | Resumir las ganancias del año para la declaración y guardar los impuestos pagados durante 10 años | `M7` |
 | `OE-INV-05` | Ofrecer una tasa de referencia a otros módulos *(futuro: el Clúster 1 ya no la consume, `C1-RN-49`)* | `M6` |
 
 #### Cinco principios del módulo
 
 1. **Solo lo realizado cuenta:** no se muestra ganancia "en papel" de acciones no vendidas (`INV-RN-34`).
-2. **La póliza manda:** el sistema **propone** los costos con el tarifario de la SAB, pero el monto de la póliza real es el que vale (`INV-RN-35`).
-3. **Monedas separadas:** ninguna suma mezcla soles y dólares (`INV-RN-36`). El tipo de cambio solo se usa en el reporte tributario.
-4. **Calcula e informa, no decide ni declara:** el módulo no recomienda inversiones ni presenta declaraciones ante SUNAT (`INV-RN-30`, `NUC-RN-26`).
+2. **La póliza manda:** la persona copia de la póliza los costos variables y el sistema calcula los fijos, pero todo se puede corregir para que coincida con la póliza (`INV-RN-35`).
+3. **Monedas separadas:** ninguna suma mezcla soles y dólares (`INV-RN-36`), ni siquiera el resumen anual (`INV-RN-48`). El módulo no usa tipo de cambio.
+4. **Informa, no decide ni declara:** el módulo no recomienda inversiones, no calcula el impuesto a la renta y no presenta declaraciones ante SUNAT; registra lo que el Dueño pagó (`INV-RN-30`, `NUC-RN-26`).
 5. **Registro manual y trazable:** no hay conexión con bancos ni brókers en las etapas 1–2; toda corrección queda auditada y nada se borra (`NUC-RN-01`).
 
 ### 1.3 Exclusiones explícitas
@@ -89,7 +90,9 @@ presenta **por separado en soles y en dólares** (sin consolidar).
 | Consumo de la tasa ponderada por el Clúster 1 (`C1-P-09`) | **Descartado en etapa 2** | C1 compara con una tasa media que ingresa el analista (`C1-RN-49`). Aquí solo se define el contrato (`INV-RF-69`). |
 | Total consolidado en una sola moneda | **Descartado** | El cliente prefiere ver S/ y US$ por separado (`INV-Q-20`, 30/Nov/2026). |
 | Registro de movimientos bancarios (depósitos y retiros) | **Descartado** | Solo se actualiza el saldo cada mes (`INV-Q-22`, 30/Nov/2026). |
-| Declaración y pago del impuesto ante SUNAT | **Fuera de alcance** (`NUC-RN-26`) | El sistema calcula y reporta; declara el contador. |
+| Cálculo o estimación del impuesto a la renta por venta de acciones | **Descartado** (29/Dic/2026) | Depende de la ley vigente, de las retenciones de CAVALI y del criterio del contador. El sistema solo resume los resultados y guarda lo pagado (`INV-RF-67`, `INV-RF-76`). |
+| Declaración y pago del impuesto ante SUNAT | **Fuera de alcance** (`NUC-RN-26`) | Declara el Dueño o su contador. |
+| Tarifario por SAB con cálculo automático de las comisiones variables (`INV-RF-75`) | **Futuro (W)** | Los costos variables se copian de la póliza; el tarifario solo valdría la pena para clientes con muchas operaciones. |
 | Recomendaciones de inversión | **Fuera de alcance** | El sistema ordena e informa; decide el dueño. |
 | Derivados, fondos mutuos, bonos, criptoactivos y bolsas extranjeras | **Fuera de alcance v1.0** | No los usa el piloto; se evaluarán si un cliente los pide. |
 
@@ -166,8 +169,8 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    D["Dueño\nRegistra pólizas, saldos y depósitos\nConsulta ranking y reporte tributario"]
-    CONT["Contador\n(fuera del sistema)\nRecibe el reporte exportado"]
+    D["Dueño\nRegistra pólizas, saldos, depósitos e impuestos pagados\nConsulta ranking y resumen anual"]
+    CONT["Contador\n(fuera del sistema)\nRecibe el resumen anual exportado"]
     PL["Planificador diario\n(núcleo K7)"]
 
     SYS["Módulo Inversiones y Liquidez\n(dentro del monolito modular)"]
@@ -176,6 +179,7 @@ flowchart LR
         SAB["SAB / bróker\nEmite pólizas PDF"]
         BANCO["Bancos y cajas\nEstados de cuenta y constancias de plazo fijo"]
         BVL["BVL\nPrecios de cierre y estados financieros de emisores"]
+        TRIB["CAVALI y SUNAT\nConstancias de retención y de pago del impuesto"]
     end
 
     D --> SYS
@@ -184,6 +188,7 @@ flowchart LR
     SAB -. "el dueño transcribe y adjunta" .-> D
     BANCO -. "el dueño transcribe" .-> D
     BVL -. "el dueño transcribe" .-> D
+    TRIB -. "el dueño transcribe y adjunta" .-> D
 ```
 
 ### 2.3 Dónde vive el módulo: Organización y Negocio
@@ -206,10 +211,10 @@ El núcleo activa módulos **por negocio** (`NUC-D-01`), mientras que el anális
 | **`M1`** | Activación y configuración | E2 | Activación, `ParametroInv` (en `K9`), moneda por registro |
 | **`M2`** | Cuentas de ahorro | E2 | `EntidadFinanciera`, `CuentaAhorro`, `SaldoMensual` |
 | **`M3`** | Depósitos a plazo fijo | E2 | `DepositoPlazo` (con renovaciones) |
-| **`M4`** | Bolsa (BVL) | E2 | `SAB`, `TarifarioSAB`, `Valor`, `OperacionBursatil`, `CostoOperacion`, `Posicion`, `PrecioCierre` |
+| **`M4`** | Bolsa (BVL) | E2 | `SAB`, `Valor`, `OperacionBursatil`, `CostoOperacion`, `Posicion`, `PrecioCierre` |
 | **`M5`** | Rentas e información de emisores | E2 | `Dividendo`, `EbitdaTrimestral` |
 | **`M6`** | Cartera y análisis | E2 | Resumen por moneda, ranking, resultados mensuales y anuales, tasa publicada |
-| **`M7`** | Tributario | E2 | `ReporteTributarioAnual` |
+| **`M7`** | Resumen anual e impuestos pagados | E2 | Resumen anual por moneda, `ImpuestoPagado`, historial de 10 años |
 
 #### Dependencias entre subcontextos (acíclicas)
 
@@ -221,7 +226,7 @@ flowchart TB
     M4["M4 Bolsa (BVL)"]
     M5["M5 Rentas y emisores"]
     M6["M6 Cartera y análisis"]
-    M7["M7 Tributario"]
+    M7["M7 Resumen anual e impuestos"]
 
     M2 --> M1
     M3 --> M1
@@ -235,18 +240,19 @@ flowchart TB
     M7 --> M5
 ```
 
-*Regla:* `M6` y `M7` solo **leen** los registros de `M2`–`M5`; nunca los modifican. Los resultados de `M6` y `M7` se
-recalculan desde los registros (no se guardan totales editables).
+*Regla:* `M6` y `M7` solo **leen** los registros de `M2`–`M5`; nunca los modifican. Los resultados de `M6` y el resumen
+anual de `M7` se recalculan desde los registros (no se guardan totales editables). Lo único que `M7` registra son los
+impuestos pagados, que ingresa el Dueño.
 
 ### 2.5 Actores, roles y matriz de privilegios
 
 | Actor | Responsabilidad en el módulo |
 |-------|------------------------------|
-| **Dueño** | Usuario principal: registra cuentas, saldos, depósitos, pólizas, dividendos, EBITDA y precios; consulta resumen, ranking y reporte tributario; configura tarifarios y parámetros. |
+| **Dueño** | Usuario principal: registra cuentas, saldos, depósitos, pólizas, dividendos, EBITDA, precios e impuestos pagados; consulta resumen, ranking, resumen anual e historial; configura parámetros. |
 | **Analista / Operador** | **Sin acceso por defecto** (`INV-RN-40`). Si el dueño le delega la digitación, solo puede **registrar** pólizas y saldos, nunca ver totales, rendimientos ni ranking (`NUC-RN-12`, `NUC-RN-30`) [PROPUESTO → `INV-Q-49`]. |
 | **Soporte humano** | Solo lectura con `AccesoSoporte` vigente (`NUC-I-13`); no registra ni corrige operaciones. |
 | **Planificador diario** | Ejecuta la revisión de vencimientos de plazos fijos (`E6`). |
-| **Contador** | Externo; recibe el reporte tributario exportado. No inicia sesión en las etapas 1–2. |
+| **Contador** | Externo; recibe el resumen anual exportado. No inicia sesión en las etapas 1–2. |
 
 #### Permisos declarados por el módulo (`D2`)
 
@@ -257,11 +263,11 @@ Leyenda: `SI` permitido · `NO` prohibido · `CONF` configurable por el Dueño �
 | `inv.registrar_instrumentos` (cuentas, saldos, depósitos) | `SI` | `CONF` (`NO` por defecto) | `NO` |
 | `inv.registrar_operaciones` (pólizas, dividendos, EBITDA, precios) | `SI` | `CONF` (`NO` por defecto) | `NO` |
 | `inv.anular_registros` | `SI` | `NO` | `NO` |
-| `inv.configurar_tarifario` | `SI` | `NO` | `AUT` (acompañado) |
+| `inv.registrar_impuestos` (retenciones y pagos a SUNAT) | `SI` | `NO` | `NO` |
 | `inv.ver_cartera` (totales, rendimientos, ranking, resultados) | `SI` | **`NO` (invariante, `INV-I-08`)** | `AUT` |
-| `inv.ver_reporte_tributario` | `SI` | **`NO`** | `AUT` |
+| `inv.ver_resumen_anual` (resumen anual e historial de impuestos) | `SI` | **`NO`** | `AUT` |
 
-> Un analista con `inv.registrar_operaciones` ve los campos de la póliza que está digitando (es un monto individual), pero
+> Un analista con `inv.registrar_operaciones` ve los campos de la póliza que está digitando (son montos individuales), pero
 > la API **no** le devuelve la ganancia de la operación, el costo promedio de la posición ni ningún rendimiento.
 
 ### 2.6 Modelo de despliegue y componentes
@@ -276,7 +282,7 @@ flowchart TB
     API["API inv/* (sesión + permisos D2 en servidor)"]
     REG["Registro\nM2 cuentas · M3 depósitos · M4 pólizas · M5 rentas"]
     CALC["Calculadora financiera pura\nINV-C1..C6 (sin acceso a BD)"]
-    ANA["Análisis y reportes\nM6 cartera · M7 tributario"]
+    ANA["Análisis y reportes\nM6 cartera · M7 resumen anual e impuestos"]
     NUC["Núcleo: K5 Documentos · K7 Alertas · K8 Tablero · K9 Parámetros y Auditoría"]
     PG["PostgreSQL + RLS (tablas inv_)"]
 
@@ -302,13 +308,13 @@ probarla al céntimo con las pólizas reales (`INV-RNF-08`).*
 
 **Suposiciones:**
 - El piloto opera en la BVL con una sola SAB, en soles; tiene cuentas y depósitos en soles y en dólares.
-- Las tasas de BVL, CAVALI, SMV y fondo de garantía del piloto son las de sus pólizas reales (Apéndice A.4, `INV-C3`).
-- El tratamiento tributario (`INV-C6`) es una **estimación de apoyo** hasta que lo valide un contador (`INV-Q-43`, `INV-Q-50`).
+- Las tasas fijas (SMV, fondo de garantía, IGV) son las de las pólizas reales del piloto (Apéndice A.4, `INV-C3`); las comisiones variables las copia la persona de cada póliza.
+- El módulo no calcula impuestos: el resumen anual (`INV-C6`) solo ordena los resultados para la declaración, y el Dueño registra lo que pagó. Las ventas en dólares se informan en dólares; la conversión a soles la hace el contador (`INV-Q-43`).
 
 **Plan de 3 incrementos del módulo:**
-1. **Incremento INV-1 (registro):** `M1`, `M2`, `M3`, `M4` sin propuesta automática (costos digitados desde la póliza), adjunto de póliza en `K5`, alerta de vencimiento de plazo fijo.
-2. **Incremento INV-2 (cálculo y análisis):** tarifario de SAB con propuesta de costos, posiciones a costo promedio, `M5`, `M6` (resumen, ranking, resultados), alerta de ±5 % con precio manual, tarjeta `E2`.
-3. **Incremento INV-3 (tributario):** `M7` con exportación PDF/Excel y validación del contador.
+1. **Incremento INV-1 (registro):** `M1`, `M2`, `M3`, `M4` (pólizas con costos variables ingresados y fijos calculados), adjunto de póliza en `K5`, alerta de vencimiento de plazo fijo.
+2. **Incremento INV-2 (cálculo y análisis):** posiciones a costo promedio, `M5`, `M6` (resumen, ranking, resultados), alerta de ±5 % con precio manual, tarjeta `E2`.
+3. **Incremento INV-3 (resumen anual):** `M7`: resumen anual exportable, registro de impuestos pagados e historial de 10 años.
 
 ---
 
@@ -319,9 +325,11 @@ probarla al céntimo con las pólizas reales (`INV-RNF-08`).*
 #### 3.1.1 Interfaces de usuario
 
 Se heredan las reglas de idioma, formato y diseño responsivo del núcleo (`NUC-RNF-06`, `NUC-RNF-07`). Además:
-- **Formulario de póliza:** muestra los conceptos **en el mismo orden que la póliza** de la SAB (comisión SAB, comisión BVL,
-  contribución CAVALI, comisión SMV, fondo de liquidación, fondo de garantía, subtotal, IGV, importe neto), con el monto
-  propuesto, el % aplicado y un campo para corregirlo (`INV-RF-63`).
+- **Formulario de póliza:** sigue **el mismo orden que la póliza** de la SAB. Arriba, los datos de la operación (tipo,
+  fecha de operación, fecha de liquidación, modalidad, mercado, cantidad, valor, precio unitario e importe). Abajo, los
+  conceptos: la persona **escribe** los variables (comisión SAB, comisión BVL, contribución CAVALI, fondo de liquidación) y
+  el sistema **calcula** los fijos (comisión SMV, fondo de garantía, IGV), mostrando el % aplicado y dejando corregirlos.
+  Al final se compara el importe neto calculado con el de la póliza (`INV-RF-63`).
 - **Moneda siempre visible:** todo importe se muestra con su símbolo (`S/` o `US$`); las tablas de resumen y ranking tienen
   **una sección por moneda** (`INV-RN-36`).
 - **Rendimiento anual con sus días:** todo % anualizado se muestra junto a los días de la operación (por ejemplo, `27.46 % anual · 90 días`).
@@ -360,10 +368,10 @@ no abre comunicaciones propias.
 
 ##### Declaraciones estáticas (`D1` a `D4`)
 
-- **`D1` Tipos de registro:** `inv.entidad`, `inv.cuenta`, `inv.saldo_mensual`, `inv.deposito_plazo`, `inv.sab`, `inv.tarifario_sab`, `inv.valor`, `inv.operacion`, `inv.dividendo`, `inv.ebitda`, `inv.precio_cierre`, `inv.reporte_tributario`. Permiten adjuntar documentos (`K5`) y anclar alertas (`K7`) y auditoría (`K9`).
+- **`D1` Tipos de registro:** `inv.entidad`, `inv.cuenta`, `inv.saldo_mensual`, `inv.deposito_plazo`, `inv.sab`, `inv.valor`, `inv.operacion`, `inv.dividendo`, `inv.ebitda`, `inv.precio_cierre`, `inv.impuesto_pagado`. Permiten adjuntar documentos (`K5`) y anclar alertas (`K7`) y auditoría (`K9`).
 - **`D2` Permisos:** los de la tabla de §2.5, todos asignados al cargo `Dueño` en la plantilla `inv-portafolio`.
-- **`D3` Menús y vocabulario:** menú "Inversiones" con Resumen, Cuentas, Plazos fijos, Bolsa, Rentas y Reporte tributario; término único **"Dividendos"** en la UI (el cliente dice "utilidades"; se muestra como ayuda contextual) [PROPUESTO].
-- **`D4` Datos sensibles:** número de cuenta bancaria, número de cuenta CAVALI y código de cliente de la SAB se cifran en reposo y solo se muestran enmascarados (`NUC-RNF-21`). Las pólizas adjuntas son documentos de acceso restringido a `inv.registrar_operaciones`.
+- **`D3` Menús y vocabulario:** menú "Inversiones" con Resumen, Cuentas, Plazos fijos, Bolsa, Rentas y Resumen anual e impuestos; término único **"Dividendos"** en la UI (el cliente dice "utilidades"; se muestra como ayuda contextual) [PROPUESTO].
+- **`D4` Datos sensibles:** número de cuenta bancaria, número de cuenta CAVALI y código de cliente de la SAB se cifran en reposo y solo se muestran enmascarados (`NUC-RNF-21`). Las pólizas adjuntas son documentos de acceso restringido a `inv.registrar_operaciones`, y las constancias de impuestos a `inv.registrar_impuestos`.
 
 ##### Eventos emitidos por el módulo (`INV-EV-01` a `INV-EV-06`)
 
@@ -388,8 +396,8 @@ version: 1.0.0
 requiere_nucleo: ">=1.0.0"
 dependencias_motores: []
 declaraciones_d1_tipos: ["inv.entidad", "inv.cuenta", "inv.saldo_mensual", "inv.deposito_plazo", "inv.sab",
-                         "inv.tarifario_sab", "inv.valor", "inv.operacion", "inv.dividendo", "inv.ebitda",
-                         "inv.precio_cierre", "inv.reporte_tributario"]
+                         "inv.valor", "inv.operacion", "inv.dividendo", "inv.ebitda", "inv.precio_cierre",
+                         "inv.impuesto_pagado"]
 extensiones_e1_generadores: []
 extension_e2_tablero: "inv.indicador_cartera"
 extension_e3_cierre: []
@@ -409,14 +417,13 @@ cargos_por_defecto:
   Dueño: ["*"]
   Analista: []            # sin acceso por defecto (INV-RN-40)
 parametros_por_defecto:   # se guardan en K9 con vigente_desde (NUC-RF-11)
-  inv.igv_tasa: 0.18
+  inv.igv_tasa: 0.18                       # costos fijos de la póliza (INV-C3)
+  inv.smv_tasa: 0.000135
+  inv.fondo_garantia_tasa: 0.000075
   inv.base_dias_plazo_fijo: 360
   inv.base_dias_anualizacion: 365
   inv.dias_alerta_plazo_fijo: 7            # [PROPUESTO]
   inv.umbral_variacion_precio: 0.05        # [CONFIRMADO — PPT]
-  inv.ir_tasa_ganancia_valores: 0.05       # validar con contador
-  inv.ir_deduccion_anual_uit: 0            # validar con contador (INV-Q-50)
-  inv.dias_recompra_perdida: 30            # validar con contador (INV-Q-50)
 reglas_alerta_por_defecto:
   - { evento: "inv.plazo_fijo.por_vencer", canales: ["app", "correo"], destinatario: "Dueño" }
   - { evento: "inv.plazo_fijo.vencido", canales: ["app", "correo"], destinatario: "Dueño" }
@@ -461,7 +468,7 @@ Casos de uso:  INV-CU-01
 Criterio de aceptación:
   Dada una organización con un negocio inmobiliario activo,
   cuando se activa el módulo de inversiones,
-  entonces existe un segundo negocio "Inversiones" con los 8 parámetros por defecto en K9,
+  entonces existe un segundo negocio "Inversiones" con los 7 parámetros por defecto en K9,
   el Dueño ve su tarjeta en el Holding View y el Analista no ve el menú "Inversiones".
 ```
 
@@ -473,9 +480,9 @@ Prioridad:     M          Etapa: 2
 Origen:        [CONFIRMADO — P14, INV-Q-20 (30/Nov/2026)]
 Descripción:   Toda cuenta, depósito, operación y dividendo debe guardar su moneda (PEN o USD).
                Ningún total, promedio ponderado ni ranking suma montos de distinta moneda: se
-               presentan en secciones separadas. El tipo de cambio se pide únicamente en las
-               operaciones en USD, para el reporte tributario (INV-C6).
-Reglas:        INV-RN-33, INV-RN-36
+               presentan en secciones separadas. El módulo no pide ni guarda tipo de cambio: las
+               operaciones en USD se quedan en USD, también en el resumen anual (INV-RN-48).
+Reglas:        INV-RN-33, INV-RN-36, INV-RN-48
 Invariantes:   INV-I-03
 Casos de uso:  INV-CU-02, INV-CU-03, INV-CU-05, INV-CU-10
 Criterio de aceptación:
@@ -603,18 +610,15 @@ Criterio de aceptación:
 
 #### 3.2.4 `M4` — Bolsa (BVL)
 
-**Responsabilidad:** registrar compras y ventas desde la póliza, mantener los tarifarios de las SAB, calcular la posición a
-costo promedio y emitir la alerta de variación de precio.
+**Responsabilidad:** registrar compras y ventas desde la póliza, calcular los costos fijos, calcular la posición a costo
+promedio y emitir la alerta de variación de precio.
 
 ##### Casos de uso de `M4`
 
-- **`INV-CU-04`: Configurar el tarifario de una SAB**
-  - *Actor principal:* Dueño (con soporte acompañando la primera vez).
-  - *Flujo principal:* (1) Registra la SAB que usa. (2) Para cada concepto (SAB, BVL, CAVALI, SMV, fondo de liquidación, fondo de garantía) ingresa: tasa, tramos de monto si los hay, modalidad (contado o day trading), mínimo por moneda y si está afecto a IGV. (3) Guarda con `vigente_desde`. Un cambio posterior crea una nueva versión; las operaciones ya registradas no cambian (`INV-I-05`).
-  - *Atajo:* el sistema ofrece un tarifario inicial con los valores de las pólizas del piloto (Apéndice A.4) [PROPUESTO].
+- ~~**`INV-CU-04`: Configurar el tarifario de una SAB**~~ → **Pasa a futuro** con `INV-RF-75` (29/Dic/2026): los costos variables se copian de la póliza.
 - **`INV-CU-05`: Registrar una compra o venta desde la póliza**
   - *Actor principal:* Dueño (o Analista delegado).
-  - *Flujo principal:* (1) Elige tipo (compra o venta), SAB, valor (nemónico), modalidad, fecha, cantidad y precio de bolsa. (2) El sistema calcula el monto negociado y **propone** cada concepto de costo con el tarifario vigente (`INV-C3`). (3) El usuario compara con la póliza y **corrige** los montos que difieran. (4) El sistema muestra subtotal, IGV e importe neto y los compara con el importe neto que el usuario copia de la póliza; si no coinciden, no deja guardar. (5) Adjunta la póliza (`K5`). (6) Guarda; se emite `INV-EV-03` y se recalcula la posición.
+  - *Flujo principal:* (1) Copia los datos de la operación: tipo (compra o venta), SAB, fecha de operación, fecha de liquidación, modalidad (por ejemplo, "Rueda simple"), mercado (BVL), valor (nemónico), cantidad y precio unitario; el sistema calcula el importe (cantidad × precio) para compararlo con el de la póliza. (2) **Escribe** los costos variables que figuran en la póliza: comisión SAB, comisión BVL, contribución CAVALI y fondo de liquidación. (3) El sistema **calcula** los costos fijos con los parámetros vigentes en la fecha de operación: comisión SMV, fondo de garantía e IGV (`INV-C3`). (4) El usuario los compara con la póliza y **corrige** los que difieran. (5) Copia el importe neto de la póliza; si no coincide con el calculado, el sistema no deja guardar. (6) Adjunta la póliza (`K5`). (7) Guarda; se emite `INV-EV-03` y se recalcula la posición.
   - *Excepción:* Una venta de más acciones de las que hay en cartera se rechaza (`INV-I-01`).
 - **`INV-CU-06`: Anular una operación**
   - *Actor principal:* Dueño.
@@ -636,17 +640,17 @@ sequenceDiagram
     participant K5 as K5 Documentos
     participant BD as inv_ (PostgreSQL)
 
-    D->>UI: Tipo, SAB, valor, fecha, cantidad, precio de bolsa
-    UI->>API: Pedir propuesta de costos
-    API->>BD: Tarifario de la SAB vigente en la fecha
-    API->>K9: IGV vigente en la fecha
-    API->>CALC: Monto negociado + tarifario + IGV
-    CALC-->>UI: Concepto por concepto, subtotal, IGV, importe neto
-    D->>UI: Corrige montos según la póliza e ingresa el importe neto de la póliza
+    D->>UI: Datos de la operación (tipo, fechas, modalidad, valor, cantidad, precio)
+    D->>UI: Costos variables de la póliza (SAB, BVL, CAVALI, fondo de liquidación)
+    UI->>API: Calcular costos fijos
+    API->>K9: Tasas SMV, fondo de garantía e IGV vigentes en la fecha
+    API->>CALC: Importe + costos variables + tasas fijas
+    CALC-->>UI: SMV, fondo de garantía, subtotal, IGV e importe neto
+    D->>UI: Corrige los fijos que difieran e ingresa el importe neto de la póliza
     UI->>API: Guardar operación + póliza adjunta
     API->>CALC: Validar aritmética (INV-I-02) y posición (INV-I-01)
     API->>K5: Guardar PDF de la póliza (RefRegistro inv.operacion)
-    API->>BD: Insertar operación, costos y snapshot de tasas
+    API->>BD: Insertar operación, costos y tasas fijas usadas
     API-->>D: Operación registrada (INV-EV-03 post-commit)
 ```
 
@@ -654,53 +658,35 @@ sequenceDiagram
 
 | Estado | Transición | Efecto |
 |--------|-----------|--------|
-| `Registrada` | Al guardar | Cuenta para la posición, los resultados y el reporte tributario. |
+| `Registrada` | Al guardar | Cuenta para la posición, los resultados y el resumen anual. |
 | `Anulada` | `INV-CU-06`, con motivo | Deja de contar; se conserva con su motivo y en auditoría (`NUC-RN-01`). |
 
 ##### Requerimientos funcionales de `M4`
 
 ```text
-ID:            INV-RF-75
-Nombre:        Tarifario por SAB con tramos, modalidad, mínimos, IGV y vigencia
-Subcontexto:   M4 Bolsa
-Prioridad:     S          Etapa: 2
-Origen:        [CONFIRMADO] pólizas reales (30/Nov/2026); [INVESTIGADO] tarifarios públicos de SAB
-Descripción:   Mantener, por cada SAB de la organización, la tarifa de cada concepto de costo:
-               tasa (%), tramos opcionales por monto negociado, modalidad (contado / day trading),
-               mínimo por moneda, indicador "afecto a IGV" y vigente_desde. Cada cambio crea una
-               versión nueva. El tarifario solo sirve para PROPONER costos (INV-RF-63).
-Reglas:        INV-RN-35, INV-RN-38, INV-RN-39, NUC-RN-01
-Cálculos:      INV-C3
-Invariantes:   INV-I-05
-Casos de uso:  INV-CU-04
-Criterio de aceptación:
-  Dado el tarifario del piloto (SAB 0.43 %, BVL 0.021 %, CAVALI 0.04095 % con mínimo S/ 5.00,
-  SMV 0.0135 % sin IGV, fondo de garantía 0.0075 %),
-  cuando el Dueño cambia la tasa SAB a 0.40 % con vigencia 01/01/2027,
-  entonces una operación del 15/12/2026 sigue mostrando 0.43 % y una del 05/01/2027 propone 0.40 %.
-```
-
-```text
 ID:            INV-RF-63
-Nombre:        Registro de compras y ventas con costos por concepto de la póliza
+Nombre:        Registro de compras y ventas con los costos de la póliza
 Subcontexto:   M4 Bolsa
 Prioridad:     M          Etapa: 2
-Origen:        [CONFIRMADO] reunión 1, pólizas reales (30/Nov/2026), INV-Q-27
-Descripción:   Registrar operaciones (tipo, SAB, valor, modalidad, fecha, cantidad, precio de bolsa,
-               moneda) con los conceptos de la póliza: comisión SAB, comisión BVL, contribución
-               CAVALI, comisión SMV, fondo de liquidación, fondo de garantía, subtotal, IGV e
-               importe neto. El sistema propone cada monto (INV-C3) y el usuario puede corregirlo;
-               se guarda el monto final, el propuesto y el snapshot de tasas. El importe neto
-               calculado debe coincidir con el de la póliza. La póliza se adjunta en K5.
+Origen:        [CONFIRMADO] reunión 1, pólizas reales (30/Nov y 29/Dic/2026), INV-Q-27;
+               [EQUIPO] variables ingresados y fijos calculados (29/Dic/2026)
+Descripción:   Registrar operaciones con los datos de la póliza: tipo, SAB, fecha de operación,
+               fecha de liquidación, modalidad (p. ej. "Rueda simple"), mercado, moneda, valor,
+               cantidad, precio unitario e importe. La persona escribe los costos variables
+               (comisión SAB, comisión BVL, contribución CAVALI, fondo de liquidación) y el sistema
+               calcula los fijos (comisión SMV, fondo de garantía e IGV) con los parámetros de K9
+               vigentes en la fecha de operación; todos se pueden corregir. Se guarda el monto
+               final de cada concepto y, en los fijos, también el calculado y la tasa usada. El
+               importe neto debe coincidir con el de la póliza. La póliza se adjunta en K5.
 Reglas:        INV-RN-35, INV-RN-38, INV-RN-39, INV-RN-42
 Cálculos:      INV-C3
 Invariantes:   INV-I-01, INV-I-02, INV-I-05
 Casos de uso:  INV-CU-05, INV-CU-06
 Criterio de aceptación:
-  Dada la póliza real de venta del piloto (monto negociado S/ 11,120.00),
-  cuando el Dueño ingresa la operación,
-  entonces el sistema propone SAB 47.82, BVL 2.34, CAVALI 5.00 (mínimo), SMV 1.50, fondo de
-  liquidación 0.00, fondo de garantía 0.83, IGV 10.08 e importe neto S/ 11,052.43, idéntico a la póliza.
+  Dada la póliza real de venta del 09/01/2026 (4,000 acciones a 2.7800 = S/ 11,120.00),
+  cuando el Dueño escribe SAB 47.82, BVL 2.34, CAVALI 5.00 y fondo de liquidación 0.00,
+  entonces el sistema calcula SMV 1.50, fondo de garantía 0.83 e IGV 10.08, y el importe neto
+  S/ 11,052.43 coincide con la póliza sin correcciones.
 ```
 
 ```text
@@ -765,7 +751,7 @@ Prioridad:     S          Etapa: 2
 Origen:        [CONFIRMADO] P13 (las "utilidades" suman al rendimiento)
 Descripción:   Registrar dividendos por valor (fecha de pago, moneda, bruto, retención, neto).
                El monto NETO cobrado se suma a la ganancia de la acción según INV-C4 y a los
-               resultados del mes (INV-RF-70); se informa aparte en el reporte tributario.
+               resultados del mes (INV-RF-70); bruto, retención y neto se informan en el resumen anual.
 Reglas:        INV-RN-32, INV-RN-33
 Cálculos:      INV-C4
 Invariantes:   INV-I-03
@@ -902,45 +888,92 @@ Criterio de aceptación (cuando se implemente):
 
 ---
 
-#### 3.2.7 `M7` — Tributario
+#### 3.2.7 `M7` — Resumen anual e impuestos pagados
 
-**Responsabilidad:** estimar el impuesto anual por la venta de valores (rentas de 2da categoría) e informar dividendos. Solo
-calcula y reporta (`INV-RN-30`, `NUC-RN-26`).
+**Responsabilidad:** ordenar los resultados realizados de cada año para la declaración y guardar los impuestos que el Dueño
+pagó, con un historial de 10 años. **No calcula ni estima** el impuesto a la renta (`INV-RN-30`, `NUC-RN-26`): eso lo hacen
+CAVALI (con la retención en cada venta) y el Dueño o su contador (en la declaración anual).
 
-##### Caso de uso de `M7`
+##### Casos de uso de `M7`
 
-- **`INV-CU-12`: Generar el reporte tributario anual**
-  - *Actor principal:* Dueño (`inv.ver_reporte_tributario`).
-  - *Flujo principal:* (1) Elige el año. (2) El sistema lista las ventas registradas del año con su costo computable, ingreso neto y ganancia o pérdida en soles (`INV-C6`); las de dólares se convierten con el tipo de cambio registrado en cada operación. (3) Marca las pérdidas que podrían no ser deducibles por recompra en ≤ 30 días. (4) Muestra la renta neta, la deducción aplicada, la base y el impuesto estimado, más una sección informativa de dividendos. (5) Exporta a PDF y Excel con la leyenda "Estimación de apoyo; no es una declaración. Validar con contador".
+- **`INV-CU-12`: Consultar y exportar el resumen anual**
+  - *Actor principal:* Dueño (`inv.ver_resumen_anual`).
+  - *Flujo principal:* (1) Elige el año. (2) El sistema arma **una sección por moneda** (`INV-RN-48`). En cada una: (a) cada venta del año con su fecha, valor, cantidad, costo (promedio, con comisiones), ingreso neto y ganancia o pérdida, con enlace a la póliza; (b) total de ganancias, total de pérdidas y resultado neto de ventas; (c) dividendos cobrados (bruto, retención y neto); (d) intereses de depósitos liquidados o cancelados; (e) los impuestos pagados de ese año y el resultado de ventas después de impuestos (`INV-C6`). (3) Exporta a PDF y Excel con la leyenda "Resumen de apoyo para la declaración; no es una declaración".
+- **`INV-CU-13`: Registrar un impuesto pagado**
+  - *Actor principal:* Dueño (`inv.registrar_impuestos`).
+  - *Flujo principal:* (1) Elige el año tributario al que corresponde y el tipo: **retención de CAVALI**, **pago de la declaración anual**, u **otro pago**; o **devolución / saldo a favor** si SUNAT le devolvió o le reconoció un saldo. (2) Ingresa fecha, moneda, monto y número de constancia o formulario, y adjunta la constancia (`K5`). (3) Guarda; el resumen anual y el historial se actualizan.
+  - *Corrección:* un pago mal ingresado se anula con motivo (no se borra) y se registra de nuevo.
+- **`INV-CU-14`: Consultar el historial de 10 años**
+  - *Actor principal:* Dueño (`inv.ver_resumen_anual`).
+  - *Flujo principal:* Ve una fila por año y moneda con el resultado neto de ventas, dividendos netos, intereses, impuestos pagados netos y resultado después de impuestos, con acceso al resumen de cada año.
 
 ##### Requerimientos funcionales de `M7`
 
 ```text
 ID:            INV-RF-67
-Nombre:        Reporte tributario anual de rentas de 2da categoría por venta de valores
-Subcontexto:   M7 Tributario
+Nombre:        Resumen anual de inversiones para la declaración, por moneda
+Subcontexto:   M7 Resumen anual e impuestos pagados
 Prioridad:     M          Etapa: 2
-Origen:        [CONFIRMADO] reunión 1 (impuesto solo sobre ganancias); [INVESTIGADO] tratamiento
-               tributario, a validar con contador (INV-Q-43, INV-Q-50)
-Descripción:   Generar por año el detalle de ventas realizadas con su resultado en soles, la
-               compensación de ganancias y pérdidas del año, la deducción configurable, la base
-               imponible y el impuesto estimado (INV-C6), con la tasa y la deducción tomadas de K9
-               según el año. Incluir una sección informativa de dividendos. Exportar a PDF y Excel.
-               Conservar cada reporte generado (con sus parámetros) por 10 años (NUC-RNF-22).
-Reglas:        INV-RN-17, INV-RN-30, INV-RN-46, INV-RN-47, NUC-RN-26
+Origen:        [CONFIRMADO] reunión 1 (el cliente calcula a mano sus ganancias de fin de año);
+               [EQUIPO] resumen sin cálculo del impuesto y sin conversión de moneda (29/Dic/2026)
+Descripción:   Generar por año y en una sección por moneda: el detalle de ventas realizadas con su
+               costo, ingreso neto y resultado; los totales de ganancias, pérdidas y resultado neto;
+               los dividendos (bruto, retención, neto); los intereses de depósitos cerrados; los
+               impuestos pagados de ese año (INV-RF-76) y el resultado de ventas después de
+               impuestos (INV-C6). El sistema NO calcula ni estima el impuesto. Exportar a PDF y
+               Excel. La sección en dólares advierte que SUNAT exige soles y que el contador convierte.
+Reglas:        INV-RN-30, INV-RN-34, INV-RN-48, NUC-RN-26
+Cálculos:      INV-C4, INV-C6
+Invariantes:   INV-I-03, INV-I-09
+Casos de uso:  INV-CU-12, INV-CU-14
+Criterio de aceptación:
+  Dado 2026 con tres ventas en soles (+S/ 174.55, −S/ 300.00 y +S/ 2,000.00), un dividendo de
+  S/ 210.53 bruto con S/ 10.53 de retención, y una venta en dólares de +US$ 300.00,
+  cuando el Dueño abre el resumen 2026,
+  entonces la sección "Soles" muestra ganancias S/ 2,174.55, pérdidas S/ 300.00, resultado neto
+  S/ 1,874.55 y dividendo neto S/ 200.00; la sección "Dólares" muestra resultado neto US$ 300.00;
+  ninguna parte suma ambas secciones ni muestra un impuesto calculado por el sistema.
+```
+
+```text
+ID:            INV-RF-76
+Nombre:        Registro de impuestos pagados con historial de 10 años
+Subcontexto:   M7 Resumen anual e impuestos pagados
+Prioridad:     M          Etapa: 2
+Origen:        [EQUIPO] propuesta del 29/Dic/2026; [INVESTIGADO] CAVALI retiene el impuesto en cada
+               venta en la BVL desde 2024 y se regulariza en la declaración anual
+Descripción:   Permitir al Dueño registrar los impuestos efectivamente pagados por sus inversiones:
+               año tributario, tipo (retención CAVALI, pago de declaración anual, otro pago,
+               devolución o saldo a favor), fecha, moneda, monto, número de constancia o formulario
+               y constancia adjunta. Mostrar por año el total pagado neto (pagos − devoluciones) y
+               un historial por año y moneda. Los registros y sus constancias se conservan al menos
+               10 años desde el cierre del año tributario (NUC-RNF-22); no se borran, se anulan.
+Reglas:        INV-RN-49, NUC-RN-01, NUC-RN-29
 Cálculos:      INV-C6
 Invariantes:   INV-I-03, INV-I-09
-Casos de uso:  INV-CU-12
+Casos de uso:  INV-CU-13, INV-CU-14
 Criterio de aceptación:
-  Dado 2026 con tres ventas en soles: +S/ 174.55, −S/ 1,424.35 y +S/ 2,000.00, deducción 0 y tasa 5 %,
-  cuando el Dueño genera el reporte,
-  entonces la renta neta es S/ 750.20 y el impuesto estimado S/ 37.51;
-  si la renta neta fuera negativa, el impuesto estimado sería S/ 0.00 (INV-RN-17).
+  Dado 2026 con retenciones de CAVALI por S/ 108.73 y un saldo a favor de S/ 15.00 reconocido en la
+  declaración de 2027,
+  cuando el Dueño registra ambos y abre el resumen 2026,
+  entonces ve impuestos pagados netos S/ 93.73 y resultado de ventas después de impuestos S/ 1,780.82;
+  y al intentar eliminar la constancia de la retención, el sistema solo permite anularla con motivo.
 ```
 
 ---
 
-#### 3.2.8 Requerimiento futuro
+#### 3.2.8 Requerimientos futuros
+
+```text
+ID:            INV-RF-75
+Nombre:        Tarifario por SAB para calcular también las comisiones variables
+Prioridad:     W          Etapa: Futuro (29/Dic/2026: los costos variables se copian de la póliza)
+Origen:        [INVESTIGADO] tarifarios públicos de SAB; pólizas reales del piloto
+Descripción:   Mantener por cada SAB la tarifa de las comisiones variables (tasa, tramos por monto,
+               modalidad, mínimo por moneda, afecto a IGV, vigente_desde) para proponerlas al
+               registrar una operación. Solo se justifica para clientes con muchas operaciones;
+               los montos propuestos seguirían siendo editables (INV-RN-35).
+```
 
 ```text
 ID:            INV-RF-86
@@ -961,14 +994,14 @@ Se heredan **todos** los RNF del núcleo (`NUC-RNF-01` a `NUC-RNF-23`). Estos so
 
 | ID | Requerimiento | Métrica objetiva | Método de verificación |
 |----|---------------|------------------|------------------------|
-| **`INV-RNF-01`** | **Precisión de tasas y precios:** montos `NUMERIC(14,2)`; tasas como fracción `NUMERIC(12,8)` (para representar `0.04095 % = 0.0004095`); precios de bolsa `NUMERIC(14,4)`; cantidades enteras. Redondeo `HALF_UP` a 2 decimales **por concepto** antes de sumar. | `0.00` de diferencia al recalcular la póliza de venta del piloto; ningún `float`. | Pruebas unitarias con las dos pólizas reales (`INV-S-01`, `INV-S-02`). |
-| **`INV-RNF-02`** | **Reproducibilidad:** recalcular cualquier operación con su snapshot de tasas da el mismo resultado; cambiar el tarifario o el IGV no altera operaciones pasadas. | `100 %` de operaciones históricas idénticas tras cambiar el tarifario. | `INV-S-05`. |
-| **`INV-RNF-03`** | **Ocultamiento para el operador:** ningún endpoint de `M6` o `M7` responde a usuarios sin `inv.ver_cartera` / `inv.ver_reporte_tributario`, y los de registro no devuelven ganancias ni costos promedio. | `100 %` de endpoints `inv/*` cubiertos por pruebas con rol Analista (`HTTP 403` o campos ausentes). | `INV-S-09`. |
+| **`INV-RNF-01`** | **Precisión de tasas y precios:** montos `NUMERIC(14,2)`; tasas como fracción `NUMERIC(12,8)` (para representar `0.04095 % = 0.0004095`); precios de bolsa `NUMERIC(14,4)`; cantidades enteras. Redondeo `HALF_UP` a 2 decimales **por concepto** antes de sumar. | `0.00` de diferencia en los costos fijos calculados para la póliza de venta del piloto; ningún `float`. | Pruebas unitarias con las dos pólizas reales (`INV-S-01`, `INV-S-02`, `INV-S-03`). |
+| **`INV-RNF-02`** | **Reproducibilidad:** cada operación conserva la tasa fija usada en cada concepto calculado; cambiar la tasa SMV, la del fondo de garantía o el IGV en `K9` no altera operaciones pasadas. | `100 %` de operaciones históricas idénticas tras cambiar un parámetro. | `INV-S-05`. |
+| **`INV-RNF-03`** | **Ocultamiento para el operador:** ningún endpoint de `M6` o `M7` responde a usuarios sin `inv.ver_cartera` / `inv.ver_resumen_anual`, y los de registro no devuelven ganancias ni costos promedio. | `100 %` de endpoints `inv/*` cubiertos por pruebas con rol Analista (`HTTP 403` o campos ausentes). | `INV-S-09`. |
 | **`INV-RNF-04`** | **Rendimiento:** resumen, ranking y resultados por moneda. | `p95 < 2 s` con 200 instrumentos y 5,000 operaciones por organización. | Prueba de carga con datos sintéticos. |
-| **`INV-RNF-05`** | **Usabilidad del registro de pólizas:** formulario en el orden de la póliza, con propuesta automática. | Registrar una operación desde la póliza en `<= 90 s` y `<= 3` pasos por un usuario entrenado. | Prueba cronometrada con el Dueño del piloto. |
-| **`INV-RNF-06`** | **Auditoría específica:** se audita toda corrección de un costo propuesto (valor propuesto y final), toda anulación, todo cambio de tarifario o parámetro y todo reemplazo de saldo mensual. | `100 %` de esas acciones con registro `antes`/`después` en `K9`. | Pruebas de integración sobre `RegistroAuditoria`. |
-| **`INV-RNF-07`** | **Retención:** operaciones, pólizas adjuntas, dividendos y reportes tributarios generados se conservan 10 años (`NUC-RNF-22`). | `0` borrados físicos antes de `conservar_hasta`. | Prueba de baja del negocio de inversiones. |
-| **`INV-RNF-08`** | **Cobertura de cálculos:** la calculadora `INV-C1`–`INV-C6` es una librería pura con pruebas de casos borde (mínimos, tramos, ventas parciales, dividendos, monedas, años sin ventas). | Cobertura `>= 90 %` de la calculadora; todos los escenarios del Apéndice C en CI. | Pipeline CI. |
+| **`INV-RNF-05`** | **Usabilidad del registro de pólizas:** formulario en el orden de la póliza; la persona solo escribe los datos de la operación y los 4 costos variables, y el sistema calcula el resto. | Registrar una operación desde la póliza en `<= 90 s` y `<= 3` pasos por un usuario entrenado. | Prueba cronometrada con el Dueño del piloto. |
+| **`INV-RNF-06`** | **Auditoría específica:** se audita toda corrección de un costo calculado (valor calculado y final), toda anulación (de operaciones o de impuestos pagados), todo cambio de parámetro y todo reemplazo de saldo mensual. | `100 %` de esas acciones con registro `antes`/`después` en `K9`. | Pruebas de integración sobre `RegistroAuditoria`. |
+| **`INV-RNF-07`** | **Retención de 10 años:** operaciones, pólizas adjuntas, dividendos, impuestos pagados y sus constancias se conservan al menos 10 años desde el cierre del año tributario (`conservar_hasta = 31/12 del año + 10`, `NUC-RNF-22`), aun si se da de baja el negocio de inversiones. | `0` borrados físicos antes de `conservar_hasta`; el historial muestra los 10 años completos. | Prueba de baja del negocio de inversiones y de intento de borrado (`INV-S-17`). |
+| **`INV-RNF-08`** | **Cobertura de cálculos:** la calculadora `INV-C1`–`INV-C6` es una librería pura con pruebas de casos borde (costos fijos, redondeo, ventas parciales, dividendos, monedas, años sin ventas, devoluciones de impuestos). | Cobertura `>= 90 %` de la calculadora; todos los escenarios del Apéndice C en CI. | Pipeline CI. |
 
 ---
 
@@ -977,15 +1010,15 @@ Se heredan **todos** los RNF del núcleo (`NUC-RNF-01` a `NUC-RNF-23`). Estos so
 1. **Código y tablas propios:** todo el código vive en `modulos/inversiones-y-liquidez/` y todas las tablas usan el prefijo `inv_` con `organizacion_id` y `negocio_id` bajo `FORCE RLS` (`SRS-NUC-01 §3.4`).
 2. **Sin `Movimiento`s en `K4`:** el módulo no usa `Obligacion`, `Pago` ni `Movimiento` del núcleo (`INV-D-03`). Si en el futuro se quisiera reflejar una transferencia desde una cuenta operativa hacia una inversión, se hará con un requerimiento nuevo y un evento, no escribiendo en `nuc_*`.
 3. **Calculadora pura:** `INV-C1`–`INV-C6` no acceden a la base de datos ni a la hora del sistema; reciben fechas, tasas y parámetros como entrada.
-4. **Snapshot de tarifas:** cada `CostoOperacion` guarda la tasa, el mínimo y el indicador de IGV usados, además del monto propuesto y el final.
+4. **Origen de cada costo:** cada `CostoOperacion` guarda si fue **ingresado** (variable) o **calculado** (fijo); en los calculados guarda además la tasa usada y el monto calculado, junto al monto final.
 5. **Vocabulario:** nombres en español (`inv_operacion_bursatil`, `inv_deposito_plazo`, ...). "Dividendo" es el término técnico; "utilidades" solo aparece como ayuda en la UI.
 
 ### 3.5 Atributos Lógicos de Datos y Cumplimiento de Privacidad
 
 - **Datos sensibles (`D4`):** número de cuenta bancaria, código de cliente en la SAB y cuenta CAVALI se cifran en reposo y se muestran enmascarados (`****1234`).
-- **Pólizas y constancias:** se guardan en `K5` con `RefRegistro(inv.operacion, id)` o `(inv.deposito_plazo, id)`, acceso restringido a quien tenga permisos de registro o de cartera.
+- **Pólizas y constancias:** se guardan en `K5` con `RefRegistro(inv.operacion, id)`, `(inv.deposito_plazo, id)` o `(inv.impuesto_pagado, id)`, acceso restringido a quien tenga permisos de registro o de cartera.
 - **Datos personales del piloto:** en el repositorio solo se documentan estructuras y montos de ejemplo; nunca nombres, documentos ni nemónicos reales del cliente.
-- **Historial sin borrado:** saldos mensuales reemplazados, operaciones anuladas y versiones de tarifario se conservan (`NUC-RN-01`).
+- **Historial sin borrado:** saldos mensuales reemplazados, operaciones anuladas e impuestos pagados anulados se conservan (`NUC-RN-01`).
 - **Exportación:** el módulo participa en la exportación completa de la organización (`NUC-RNF-20`) con sus tablas `inv_` y adjuntos.
 
 ---
@@ -1026,19 +1059,6 @@ classDiagram
       interes_pagado
       renovado_desde_id
     }
-    class TarifarioSAB {
-      vigente_desde
-    }
-    class TarifaConcepto {
-      concepto
-      modalidad
-      tasa
-      monto_desde
-      monto_hasta
-      minimo_pen
-      minimo_usd
-      afecto_igv
-    }
     class Valor {
       nemonico
       emisor
@@ -1047,21 +1067,22 @@ classDiagram
     class OperacionBursatil {
       tipo_operacion
       modalidad
-      fecha
+      mercado
+      fecha_operacion
+      fecha_liquidacion
       cantidad
       precio_bolsa
       moneda
       monto_negociado
       importe_neto
-      tipo_cambio
       estado
     }
     class CostoOperacion {
       concepto
+      origen_ingresado_o_calculado
       tasa_aplicada
-      minimo_aplicado
       afecto_igv
-      monto_propuesto
+      monto_calculado
       monto_final
     }
     class Posicion {
@@ -1088,12 +1109,15 @@ classDiagram
       fecha
       precio
     }
-    class ReporteTributarioAnual {
-      anio
-      parametros_usados
-      renta_neta
-      impuesto_estimado
-      generado_en
+    class ImpuestoPagado {
+      anio_tributario
+      tipo
+      fecha
+      moneda
+      monto
+      numero_constancia
+      estado
+      conservar_hasta
     }
 
     EntidadFinanciera "1" --> "*" CuentaAhorro
@@ -1101,8 +1125,6 @@ classDiagram
     CuentaAhorro "1" --> "*" SaldoMensual
     EntidadFinanciera "1" --> "*" DepositoPlazo
     DepositoPlazo "0..1" --> "0..1" DepositoPlazo : renueva
-    EntidadFinanciera "1" --> "*" TarifarioSAB
-    TarifarioSAB "1" --> "*" TarifaConcepto
     EntidadFinanciera "1" --> "*" OperacionBursatil : SAB
     Valor "1" --> "*" OperacionBursatil
     OperacionBursatil "1" --> "6..*" CostoOperacion
@@ -1112,7 +1134,9 @@ classDiagram
     Valor "1" --> "*" PrecioCierre
 ```
 
-*`Posicion` es una proyección recalculable desde las operaciones `Registrada`s y los dividendos (no se edita a mano).*
+*`Posicion` y el resumen anual son proyecciones recalculables desde las operaciones `Registrada`s, los dividendos y los
+depósitos (no se editan a mano). `ImpuestoPagado` es el único dato tributario que se ingresa; no tiene relación con una venta
+concreta, solo con un año tributario.*
 
 ### A.2 Decisiones de diseño (`INV-D-01` a `INV-D-10`)
 
@@ -1122,41 +1146,43 @@ classDiagram
 | `INV-D-02` | Se activa creando un **negocio dedicado "Inversiones"** por organización | Concilia "activar por organización" (`INV-RF-68`) con la activación por negocio del núcleo (`NUC-D-01`) y le da su tarjeta en el Holding View. |
 | `INV-D-03` | **Registro propio `inv_`** sin `Movimiento`s en `K4` | El portafolio del dueño no es caja operativa ni debe entrar al P&L de sus negocios; evita duplicar la cuenta de tesorería `inversion` del núcleo, que sigue sirviendo a los negocios operativos. |
 | `INV-D-04` | Cuentas con **saldo mensual**, sin movimientos | Respuesta del cliente (`INV-Q-22`). |
-| `INV-D-05` | Costos por concepto con **propuesta + corrección** y snapshot de tasas | Las pólizas tienen mínimos y redondeos que el tarifario no siempre reproduce (`INV-Q-46`). |
-| `INV-D-06` | Posición a **costo promedio ponderado** por valor, con fecha promedio ponderada | Permite ventas parciales y varias compras; coincide con el método del cliente cuando hay una compra y una venta. Es además el criterio usual del costo computable de valores (a validar, `INV-Q-50`). |
+| `INV-D-05` | Costos **variables ingresados** de la póliza y **fijos calculados**, todos editables | Las comisiones variables dependen de cada SAB, del monto y de mínimos; copiarlas evita mantener tarifarios (29/Dic/2026). Los fijos se calculan, pero la póliza puede diferir por redondeo (`INV-Q-46`). |
+| `INV-D-06` | Posición a **costo promedio ponderado** por valor, con fecha promedio ponderada | Permite ventas parciales y varias compras; coincide con el método del cliente cuando hay una compra y una venta (a confirmar, `INV-Q-48`). |
 | `INV-D-07` | **Sin valorización** de cartera; precios manuales solo para la alerta | El cliente no quiere ganancia en papel (`INV-RN-34`). |
-| `INV-D-08` | **Monedas separadas**; tipo de cambio solo en operaciones en USD y para el reporte tributario | Respuesta del cliente (`INV-Q-20`). |
+| `INV-D-08` | **Monedas separadas en todo el módulo**, incluido el resumen anual; el módulo no guarda tipo de cambio | Respuesta del cliente (`INV-Q-20`) y decisión del equipo (29/Dic/2026): las operaciones en dólares se quedan en dólares; el contador convierte al declarar. |
 | `INV-D-09` | Tasa ponderada como **consulta de solo lectura con porcentajes** | Contrato futuro sin acoplar a C1 (`INV-RF-69`). |
-| `INV-D-10` | Tributario como **estimación parametrizada** en `K9` | Las tasas y deducciones cambian por ley y deben validarse con un contador (`INV-RN-30`). |
+| `INV-D-10` | **Sin cálculo de impuestos:** resumen anual + registro de lo pagado con historial de 10 años | Decisión del equipo (29/Dic/2026). El impuesto lo retiene CAVALI en cada venta y se regulariza en la declaración; calcularlo exigiría seguir la ley, las retenciones y el criterio del contador, con riesgo de mostrar cifras equivocadas. |
 
 ### A.3 Reglas de negocio del módulo
 
 | ID | Regla | Origen |
 |----|-------|--------|
-| `INV-RN-17` | El impuesto se calcula **solo sobre ganancias**; si la renta neta del año es negativa, el impuesto estimado es 0. | `[CONFIRMADO]` |
-| `INV-RN-30` | El sistema solo **calcula y reporta**; tasa y deducción son parámetros. | `[INFERIDO]` |
+| `INV-RN-17` | El impuesto se paga **solo sobre ganancias**; si el resultado del año es pérdida, no se paga. *Informativa: el sistema no calcula el impuesto.* | `[CONFIRMADO]` |
+| `INV-RN-30` | El sistema **no calcula ni declara** el impuesto a la renta: resume los resultados y registra lo que el Dueño pagó. | `[EQUIPO — 29/Dic/2026]` |
 | `INV-RN-31` | El rendimiento de una operación se **anualiza con regla de tres** (lineal), base 365. | `[CONFIRMADO — P13]` |
 | `INV-RN-32` | Los **dividendos** cobrados se suman a la ganancia de la acción. | `[CONFIRMADO — P13]` |
-| `INV-RN-33` | Cada registro guarda su **moneda** y nunca se mezcla sin tipo de cambio registrado. | `[CONFIRMADO — P14]` |
+| `INV-RN-33` | Cada registro guarda su **moneda** y nunca se mezcla con otra. | `[CONFIRMADO — P14]` |
 | `INV-RN-34` | **No** se muestra ganancia no realizada; solo cuenta lo **realizado**. | `[CONFIRMADO — P14]` |
-| `INV-RN-35` | Los costos se registran **por concepto de la póliza**; el sistema propone y el usuario corrige; vale la póliza. | `[CONFIRMADO — pólizas 30/Nov]` / `[PROPUESTO]` |
+| `INV-RN-35` | Los costos se registran **por concepto de la póliza**. La persona **escribe** los variables (comisión SAB, comisión BVL, contribución CAVALI, fondo de liquidación) y el sistema **calcula** los fijos (comisión SMV, fondo de garantía, IGV); todos se pueden corregir y vale la póliza. | `[CONFIRMADO — pólizas]` / `[EQUIPO — 29/Dic/2026]` |
 | `INV-RN-36` | Totales, ponderados y ranking **por separado en S/ y US$**; sin total consolidado. | `[CONFIRMADO — INV-Q-20]` |
 | `INV-RN-37` | Las cuentas de ahorro solo registran un **saldo por mes**. | `[CONFIRMADO — INV-Q-22]` |
 | `INV-RN-38` | El **IGV** se aplica a SAB + BVL + CAVALI + fondo de garantía, **no** a la SMV; redondeo por concepto. | `[INFERIDO de pólizas → INV-Q-46]` |
-| `INV-RN-39` | Cada concepto respeta su **mínimo por póliza** (CAVALI: S/ 5). | `[CONFIRMADO — póliza de venta]` |
+| `INV-RN-39` | Algunos conceptos variables tienen **mínimo por póliza** (CAVALI: S/ 5); por eso se copian de la póliza y no se calculan. | `[CONFIRMADO — póliza de venta]` |
 | `INV-RN-40` | El módulo es **exclusivo del Dueño** por defecto; una delegación al analista solo permite registrar, nunca ver resultados. | `[CONFIRMADO — 03-actores]` / `[PROPUESTO]` la delegación |
 | `INV-RN-41` | Los plazos fijos usan la convención de **360 días** y el interés compuesto de la TEA. | `[INFERIDO]` |
 | `INV-RN-42` | Una operación solo se guarda si su **importe neto** calculado coincide con el de la póliza. | `[EQUIPO]` |
 | `INV-RN-43` | El costo de las acciones vendidas es el **costo promedio ponderado** de la posición (con costos); los días se cuentan desde la **fecha promedio ponderada** de compra. | `[PROPUESTO → INV-Q-48]` |
 | `INV-RN-44` | La alerta de precio compara con el **cierre anterior registrado** (o con el precio de bolsa promedio de compra si no hay cierre previo) y solo informa la variación del precio. | `[PROPUESTO → INV-Q-47]` |
 | `INV-RN-45` | El rendimiento de bolsa del ranking es el **realizado en los últimos 12 meses**; las posiciones abiertas no tienen rendimiento hasta venderse. | `[PROPUESTO]` |
-| `INV-RN-46` | En el reporte tributario, las ganancias y pérdidas del año se **compensan entre sí**; la deducción anual y la tasa vienen de `K9`. | `[INVESTIGADO → INV-Q-50]` |
-| `INV-RN-47` | Una pérdida se **marca** como "posiblemente no deducible" si en los `inv.dias_recompra_perdida` días anteriores o posteriores se compró el mismo valor. El cálculo la excluye solo si el parámetro de exclusión está activo. | `[INVESTIGADO → INV-Q-50]` |
+| ~~`INV-RN-46`~~ | ~~En el reporte tributario, las ganancias y pérdidas se compensan; la deducción y la tasa vienen de `K9`.~~ **Descartada (29/Dic/2026):** el sistema no calcula el impuesto (`INV-D-10`). | — |
+| ~~`INV-RN-47`~~ | ~~Marcar pérdidas posiblemente no deducibles por recompra en 30 días.~~ **Descartada (29/Dic/2026):** lo evalúa el contador. | — |
+| `INV-RN-48` | El resumen anual se arma **por moneda**: las ventas en dólares se quedan en dólares y sus totales nunca se suman con los de soles. La conversión a soles para la declaración la hace el contador. | `[EQUIPO — 29/Dic/2026]` |
+| `INV-RN-49` | Los **impuestos pagados** los ingresa el Dueño por año tributario (retención de CAVALI, pago de la declaración, otro pago, devolución o saldo a favor), con su constancia; se conservan al menos 10 años y solo se anulan, nunca se borran. | `[EQUIPO — 29/Dic/2026]` |
 
 ### A.4 Cálculos normativos (`INV-C1` a `INV-C6`)
 
 Todas las fórmulas usan aritmética decimal exacta y redondeo `HALF_UP` a 2 decimales en los importes finales de cada concepto.
-Los parámetros (`IGV`, bases de días, tasas tributarias) se leen de `K9` **vigentes en la fecha** de la operación.
+Los parámetros (tasas SMV, fondo de garantía e IGV, y bases de días) se leen de `K9` **vigentes en la fecha** de la operación.
 
 #### `INV-C1` — Cuenta de ahorro
 
@@ -1179,41 +1205,46 @@ Ejemplo: S/ 100,000.00 al 7 % por 180 días → 100,000 × (1.07^0.5 − 1) = **
 #### `INV-C3` — Costos de una operación bursátil (póliza)
 
 ```
-Monto negociado = cantidad × precio de bolsa
-Para cada concepto c ∈ {SAB, BVL, CAVALI, SMV, fondo de liquidación, fondo de garantía}:
-    tasa_c   = tasa del tarifario vigente en la fecha, según modalidad y tramo de monto
-    propuesto_c = redondear(max(monto negociado × tasa_c, mínimo_c en la moneda), 2)
-    final_c  = propuesto_c, o el monto de la póliza si el usuario lo corrige
-IGV             = redondear(IGV_tasa × Σ final_c afectos a IGV, 2)       (afectos: SAB, BVL, CAVALI, fondo de garantía)
-Costos          = Σ final_c + IGV
-Compra:  subtotal = monto + Σ final_c ;  importe neto (costo real)     = monto + Costos
-Venta:   subtotal = monto − Σ final_c ;  importe neto (ingreso neto)   = monto − Costos
+Importe (monto negociado) = cantidad × precio unitario
+Variables (los escribe la persona, copiados de la póliza):
+    SAB, BVL, CAVALI, fondo de liquidación
+Fijos (los calcula el sistema con las tasas de K9 vigentes en la fecha de operación; editables):
+    SMV              = redondear(importe × inv.smv_tasa, 2)
+    Fondo garantía   = redondear(importe × inv.fondo_garantia_tasa, 2)
+    IGV              = redondear(inv.igv_tasa × (SAB + BVL + CAVALI + fondo garantía), 2)   (la SMV no lleva IGV)
+Conceptos = SAB + BVL + CAVALI + fondo liquidación + SMV + fondo garantía
+Compra:  subtotal = importe + Conceptos ;  importe neto (costo real)    = subtotal + IGV
+Venta:   subtotal = importe − Conceptos ;  importe neto (ingreso neto)  = subtotal − IGV
 Precio real por acción = importe neto / cantidad
 ```
 
-**Tarifario del piloto (pólizas reales, 30/Nov/2026):**
+**Clasificación de los conceptos de la póliza:**
 
-| Concepto | Tasa | Mínimo | Afecto a IGV |
-|----------|-----:|-------:|:------------:|
-| Comisión SAB | 0.43 % | desconocido (`INV-Q-45`) | Sí |
-| Comisión BVL | 0.021 % | — | Sí |
-| Contribución CAVALI | 0.04095 % | S/ 5.00 | Sí |
-| Comisión SMV | 0.0135 % | — | **No** |
-| Fondo de liquidación | 0 % | — | — |
-| Fondo de garantía | 0.0075 % | — | Sí |
-| IGV | 18 % | — | — |
+| Concepto | Tipo | Quién lo pone | Valor en el piloto |
+|----------|------|---------------|-------------------|
+| Comisión SAB | Variable (cada SAB, tramos, mínimos) | La persona | 0.43 % |
+| Comisión BVL | Variable (rango de tarifa) | La persona | 0.021 % |
+| Contribución CAVALI | Variable (mínimo S/ 5 por póliza) | La persona | 0.04095 % |
+| Fondo de liquidación | Variable / por confirmar | La persona | 0.00 |
+| Comisión SMV | Fija, sin IGV | El sistema (`inv.smv_tasa`) | 0.0135 % |
+| Fondo de garantía | Fija | El sistema (`inv.fondo_garantia_tasa`) | 0.0075 % |
+| IGV | Fija | El sistema (`inv.igv_tasa`) | 18 % |
 
-**Verificación con las pólizas reales:**
+*Ninguno de estos conceptos es el impuesto a la renta: la "contribución CAVALI" es la comisión por liquidar la operación,
+no la retención del impuesto (que CAVALI hace aparte y el Dueño registra en `INV-RF-76`).*
 
-| | Monto | SAB | BVL | CAVALI | SMV | F. liq. | F. gar. | IGV | Importe neto |
+**Verificación con las pólizas reales del piloto:**
+
+| | Importe | SAB | BVL | CAVALI | F. liq. | SMV | F. gar. | IGV | Importe neto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Venta** (póliza) | 11,120.00 | 47.82 | 2.34 | 5.00 | 1.50 | 0.00 | 0.83 | 10.08 | **11,052.43** |
-| Venta (calculado) | 11,120.00 | 47.82 | 2.34 | 5.00 *(mín.)* | 1.50 | 0.00 | 0.83 | 10.08 | **11,052.43 ✓** |
-| **Compra** (póliza) | 12,402.00 | 53.33 | 2.60 | 5.07 | 1.69 | 0.00 | 0.93 | 11.16 | **12,476.78** |
-| Compra (calculado) | 12,402.00 | 53.33 | 2.60 | 5.08 | 1.67 | 0.00 | 0.93 | 11.15 | 12,476.76 ⚠ |
+| **Venta 09/01/2026** — 4,000 × 2.7800 (póliza) | 11,120.00 | 47.82 | 2.34 | 5.00 | 0.00 | 1.50 | 0.83 | 10.08 | **11,052.43** |
+| Venta: escritos por la persona / calculados | 11,120.00 | *47.82* | *2.34* | *5.00* | *0.00* | 1.50 | 0.83 | 10.08 | **11,052.43 ✓** |
+| **Compra 27/10/2026** — 5,300 × 2.3400 (póliza) | 12,402.00 | 53.33 | 2.60 | 5.07 | 0.00 | 1.69 | 0.93 | 11.16 | **12,476.78** |
+| Compra: escritos por la persona / calculados | 12,402.00 | *53.33* | *2.60* | *5.07* | *0.00* | 1.67 | 0.93 | 11.15 | 12,476.75 ⚠ |
 
-*La compra difiere en S/ 0.02 (CAVALI, SMV e IGV, `INV-Q-46`): el usuario corrige esos tres montos con los de la póliza y el
-importe neto coincide (`INV-RN-42`, escenario `INV-S-03`).*
+*En la compra, la SMV calculada (1.67) y el IGV (11.15) difieren de la póliza (1.69 y 11.16): la persona corrige esos dos
+montos y el importe neto coincide (`INV-RN-42`, escenario `INV-S-03`, `INV-Q-46`). Las dos pólizas no son una compra y su
+venta: la venta es anterior y liquidó acciones compradas antes.*
 
 #### `INV-C4` — Posición, resultado de una venta y rendimiento anualizado
 
@@ -1239,7 +1270,8 @@ Rendimiento %         = Ganancia / x × 100
 Rendimiento anual %   = Rendimiento % × 365 / t            (regla de tres; t >= 1)
 ```
 
-Ejemplo simple (una compra y una venta, sin mínimo de SAB):
+Ejemplo simple (una compra y una venta). Los costos variables se suponen con las tasas del piloto (SAB 0.43 %, BVL 0.021 %,
+CAVALI con mínimo S/ 5); en la práctica la persona los copia de cada póliza:
 
 | | Monto | SAB | BVL | CAVALI | SMV | F. gar. | IGV | Importe neto |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -1269,22 +1301,41 @@ Ejemplo en soles: cuenta S/ 50,000.00 al 5 % + plazo fijo S/ 100,000.00 al 7 % �
 
 La tarjeta `E2` del Holding View muestra, por moneda, el rendimiento ponderado de renta fija y el anual realizado de bolsa.
 
-#### `INV-C6` — Reporte tributario anual (estimación de apoyo)
+#### `INV-C6` — Resumen anual e impuestos pagados (por moneda)
 
 ```
-Para cada venta v del año (estado Registrada):
-  Resultado_v (S/) = ingreso neto_v × TC_venta_v − x_v × TC_compra_promedio_v    (TC = 1 si es en soles)
-  marca_no_deducible_v = Resultado_v < 0 y hubo compra del mismo valor a ≤ inv.dias_recompra_perdida días
-Renta neta del año  = Σ Resultado_v  (excluyendo las marcadas solo si la exclusión está activa)
-Base imponible      = max(0, Renta neta − inv.ir_deduccion_anual_uit × UIT del año)
-Impuesto estimado   = redondear(Base imponible × inv.ir_tasa_ganancia_valores, 2)
-Dividendos          = sección informativa (bruto, retención, neto), no entran en la base
+Para cada año tributario a y cada moneda m (una sección por moneda; sin conversión, INV-RN-48):
+  Ganancias_m          = Σ (y_v − x_v) de las ventas Registradas del año con resultado > 0
+  Pérdidas_m           = Σ (y_v − x_v) de las ventas Registradas del año con resultado < 0
+  Resultado ventas_m   = Ganancias_m + Pérdidas_m                    (sin dividendos atribuidos)
+  Dividendos_m         = Σ bruto, Σ retención, Σ neto de los dividendos cobrados en el año
+  Intereses_m          = Σ intereses realizados de depósitos liquidados en el año
+  Impuestos pagados_m  = Σ pagos (retención CAVALI, pago de declaración, otros)
+                         − Σ devoluciones / saldos a favor            (solo registros Vigentes de INV-RF-76)
+  Resultado ventas después de impuestos_m = Resultado ventas_m − Impuestos pagados_m
+Historial: una fila por año (últimos 10) con Resultado ventas, Dividendos netos, Intereses e Impuestos pagados, por moneda.
 ```
-Ejemplo 2026 (soles): +174.55 − 1,424.35 + 2,000.00 = **S/ 750.20** → impuesto estimado al 5 % = **S/ 37.51**.
 
-> **Validar con contador antes de liberar** (`INV-Q-43`, `INV-Q-50`): tasa efectiva de 5 % para personas naturales domiciliadas,
-> deducción anual en UIT aplicable, regla de pérdidas por recompra en 30 días, costo computable promedio y tipo de cambio de
-> las operaciones en dólares. Todos son parámetros de `K9`; ningún valor tributario está en el código (`NUC-RNF-12`).
+El sistema **no calcula** el impuesto: solo suma lo que el Dueño registró como pagado (`INV-D-10`, `INV-RN-30`).
+
+Ejemplo 2026, sección **soles**:
+
+| Concepto | Monto |
+|----------|------:|
+| Ventas con ganancia (+174.55, +2,000.00) | S/ 2,174.55 |
+| Ventas con pérdida | −S/ 300.00 |
+| **Resultado de ventas** | **S/ 1,874.55** |
+| Dividendos (bruto 210.53 − retención 10.53) | S/ 200.00 neto |
+| Retenciones de CAVALI registradas | S/ 108.73 |
+| Saldo a favor de la declaración | −S/ 15.00 |
+| **Impuestos pagados netos** | **S/ 93.73** |
+| **Resultado de ventas después de impuestos** | **S/ 1,780.82** |
+
+Sección **dólares**: una venta con resultado **+US$ 300.00** y sin impuestos registrados aún. Las dos secciones nunca se suman.
+
+> Los montos de impuestos del ejemplo se registran a mano a partir de las constancias de CAVALI y de la declaración; el
+> sistema no los deduce de las ventas. La conversión a soles y la compensación final para la declaración las hace el
+> contador (`INV-Q-43`). Dónde ve el cliente sus retenciones y si su costo está registrado en CAVALI queda en `INV-Q-51`.
 
 ### A.5 Invariantes del módulo (`INV-I-01` a `INV-I-09`)
 
@@ -1292,13 +1343,13 @@ Ejemplo 2026 (soles): +174.55 − 1,424.35 + 2,000.00 = **S/ 750.20** → impues
 |----|------------|-------------|
 | **`INV-I-01`** | La cantidad de una venta nunca supera la cantidad en cartera del valor a esa fecha (no hay ventas en corto). | Validación en servicio al registrar y al anular compras. |
 | **`INV-I-02`** | Para toda operación: compra → importe neto = monto + Σ conceptos + IGV; venta → importe neto = monto − Σ conceptos − IGV; todo concepto `>= 0`. | Validación en servicio + `CHECK` en BD. |
-| **`INV-I-03`** | Ninguna suma, promedio ni ranking agrega importes de monedas distintas; solo `INV-C6` convierte, con el TC guardado en cada operación. | Agrupación obligatoria por moneda en consultas + pruebas. |
+| **`INV-I-03`** | Ninguna suma, promedio, ranking ni resumen (incluido `INV-C6`) agrega importes de monedas distintas; el módulo no convierte monedas. | Agrupación obligatoria por moneda en consultas + pruebas. |
 | **`INV-I-04`** | Ninguna respuesta de la API ni pantalla contiene valor de mercado ni ganancia no realizada de una posición abierta. | Contrato de API sin esos campos + `INV-S-08`. |
-| **`INV-I-05`** | Una operación registrada conserva el snapshot de tasas, mínimos e IGV con que se calculó; cambios de tarifario o de `K9` no la alteran. | Columnas de snapshot en `inv_costo_operacion`; sin recálculo retroactivo. |
+| **`INV-I-05`** | Una operación registrada conserva sus montos finales y, en los costos calculados, la tasa usada; un cambio posterior de `K9` (SMV, fondo de garantía, IGV) no la altera. | Columnas `origen`, `tasa_aplicada`, `monto_calculado` en `inv_costo_operacion`; sin recálculo retroactivo. |
 | **`INV-I-06`** | A lo más un saldo vigente por cuenta y mes; un reemplazo conserva el anterior en auditoría. | `UNIQUE (cuenta_id, mes)` sobre vigentes + auditoría. |
 | **`INV-I-07`** | `fecha_vencimiento > fecha_apertura`; un depósito `Renovado` referencia exactamente a un depósito nuevo y viceversa. | `CHECK` + `UNIQUE (renovado_desde_id)`. |
 | **`INV-I-08`** | Un usuario sin `inv.ver_cartera` nunca recibe totales, rendimientos, costos promedio, ganancias ni ranking (`NUC-RN-30`). | Permisos en servidor + `INV-S-09`. |
-| **`INV-I-09`** | Un reporte tributario generado guarda los parámetros y la UIT usados y no cambia si luego cambian los parámetros. | Snapshot en `inv_reporte_tributario`. |
+| **`INV-I-09`** | Un impuesto pagado nunca se borra: solo se anula con motivo, y se conserva con su constancia al menos 10 años desde el cierre de su año tributario. El resumen anual es recalculable y no se guarda. | Sin `DELETE` en `inv_impuesto_pagado`; `conservar_hasta` + `NUC-RNF-22`; `INV-S-17`. |
 
 ### A.6 Glosario mínimo del módulo
 
@@ -1307,7 +1358,13 @@ Ejemplo 2026 (soles): +174.55 − 1,424.35 + 2,000.00 = **S/ 750.20** → impues
 | **BV** | Precio de Bolsa de Valores de una acción, sin costos (`INV-Q-41`). |
 | **Póliza** | Comprobante de la SAB por cada compra o venta, con el desglose de costos y el importe neto. |
 | **Importe neto** | Total de la póliza: en la compra, lo que se paga; en la venta, lo que se recibe. |
-| **Tarifario de SAB** | Tasas, tramos, mínimos y afectación a IGV de cada concepto, con vigencia. |
+| ~~**Tarifario de SAB**~~ | ~~Tasas, tramos y mínimos de cada concepto.~~ Pasa a futuro (`INV-RF-75`). |
+| **Fecha de liquidación** | Día en que se entregan las acciones y el dinero (en la BVL, normalmente 2 días hábiles después de la operación). |
+| **Rueda simple** | Modalidad normal de negociación de acciones al contado en la BVL; aparece en la póliza ("RUEDA SIMPLE (Nuevos Soles)"). |
+| **Contribución CAVALI** | Comisión de CAVALI por liquidar y registrar la operación (en el piloto 0.04095 %, mínimo S/ 5). **No** es el impuesto a la renta. |
+| **Retención CAVALI** | Impuesto a la renta (5 % de la ganancia) que CAVALI retiene en cada venta con ganancia y entrega a SUNAT; se regulariza en la declaración anual. Se registra como impuesto pagado. |
+| **Impuesto pagado** | Monto que el Dueño registra por año tributario: retención CAVALI, pago de declaración, otro pago o devolución / saldo a favor. |
+| **Resumen anual** | Resultados realizados del año por moneda (ventas, dividendos, intereses) junto con los impuestos pagados registrados. |
 | **Posición** | Acciones de un valor en cartera, con su costo total y fecha promedio ponderados. |
 | **Costo promedio ponderado** | Costo total de la posición dividido entre su cantidad; incluye los costos de compra. |
 | **Resultado realizado** | Ganancia o pérdida de una venta, dividendos cobrados o intereses de depósitos cerrados. |
@@ -1324,14 +1381,14 @@ Ejemplo 2026 (soles): +174.55 − 1,424.35 + 2,000.00 = **S/ 750.20** → impues
 | `OE-INV-01` | `M1` | `INV-CU-01` | `INV-RF-68`, `74` | `INV-RN-33`, `36`, `40` | — | `INV-I-03`, `08` | `INV-S-07`, `09`, `12` |
 | `OE-INV-01` | `M2` | `INV-CU-02` | `INV-RF-60` | `INV-RN-33`, `37` | `INV-C1` | `INV-I-03`, `06` | `INV-S-13` |
 | `OE-INV-01`, `03` | `M3` | `INV-CU-03` | `INV-RF-61`, `62` | `INV-RN-41` | `INV-C2` | `INV-I-07` | `INV-S-10`, `11` |
-| `OE-INV-01` | `M4` | `INV-CU-04`, `05`, `06`, `08` | `INV-RF-63`, `72`, `73`, `75` | `INV-RN-34`, `35`, `38`, `39`, `42`, `43`, `44` | `INV-C3`, `INV-C4` | `INV-I-01`, `02`, `04`, `05` | `INV-S-01`..`06`, `08`, `14` |
+| `OE-INV-01` | `M4` | `INV-CU-05`, `06`, `08` | `INV-RF-63`, `72`, `73` | `INV-RN-34`, `35`, `38`, `39`, `42`, `43`, `44` | `INV-C3`, `INV-C4` | `INV-I-01`, `02`, `04`, `05` | `INV-S-01`..`06`, `08`, `14` |
 | `OE-INV-01` | `M5` | `INV-CU-07`, `09` | `INV-RF-64`, `71` | `INV-RN-32` | `INV-C4` | `INV-I-03` | `INV-S-04` |
 | `OE-INV-01`, `02` | `M6` | `INV-CU-10` | `INV-RF-65`, `66`, `70` | `INV-RN-31`, `34`, `36`, `45` | `INV-C1`, `C2`, `C4`, `C5` | `INV-I-03`, `04`, `08` | `INV-S-04`, `07`, `08`, `09`, `13` |
 | `OE-INV-05` | `M6` | `INV-CU-11` | `INV-RF-69` | `INV-RN-36`, `NUC-RN-30` | `INV-C5` | `INV-I-03` | `INV-S-15` (futuro) |
-| `OE-INV-04` | `M7` | `INV-CU-12` | `INV-RF-67` | `INV-RN-17`, `30`, `46`, `47` | `INV-C6` | `INV-I-03`, `09` | `INV-S-12` |
-| — | Futuro | — | `INV-RF-86` | `NUC-RN-04` | — | — | — |
+| `OE-INV-04` | `M7` | `INV-CU-12`, `13`, `14` | `INV-RF-67`, `76` | `INV-RN-17`, `30`, `48`, `49` | `INV-C6` | `INV-I-03`, `09` | `INV-S-12`, `17` |
+| — | Futuro | `INV-CU-04` | `INV-RF-75`, `86` | `NUC-RN-04` | — | — | — |
 
-**Trazabilidad hacia el análisis:** todos los requerimientos `INV-RF-60` a `INV-RF-75` y `INV-RF-86` de
+**Trazabilidad hacia el análisis:** todos los requerimientos `INV-RF-60` a `INV-RF-76` y `INV-RF-86` de
 [06-requerimientos-preliminares.md](../01-analisis-negocio/06-requerimientos-preliminares.md) quedan especificados aquí; los
 cálculos `INV-C1` a `INV-C6` de [05-reglas-de-negocio-y-calculos.md](../01-analisis-negocio/05-reglas-de-negocio-y-calculos.md)
 se formalizan en el Apéndice A.4 (con `INV-C4` ampliado a posiciones y ventas parciales).
@@ -1342,22 +1399,23 @@ se formalizan en el Apéndice A.4 (con `INV-C4` ampliado a posiciones y ventas p
 
 | ID | Escenario | Resultado esperado verificable | Cubre |
 |----|-----------|--------------------------------|-------|
-| **`INV-S-01`** | **Póliza de venta real:** monto S/ 11,120.00 con el tarifario del piloto. | Propuesta idéntica a la póliza: SAB 47.82, BVL 2.34, CAVALI 5.00, SMV 1.50, F. gar. 0.83, IGV 10.08, neto 11,052.43. | `INV-RF-63`, `INV-C3`, `INV-RNF-01` |
-| **`INV-S-02`** | **Mínimo de CAVALI:** venta de S/ 11,120.00 (0.04095 % = 4.55). | CAVALI propuesto = S/ 5.00 y el IGV se calcula sobre 5.00. | `INV-RN-39`, `INV-C3` |
-| **`INV-S-03`** | **Corrección con la póliza:** compra de S/ 12,402.00; la propuesta da neto 12,476.76 y la póliza 12,476.78. | No deja guardar hasta corregir CAVALI 5.07, SMV 1.69 e IGV 11.16; guarda propuesto y final y audita la corrección. | `INV-RN-35`, `42`, `INV-I-02`, `INV-RNF-06` |
+| **`INV-S-01`** | **Póliza de venta real (09/01/2026):** importe S/ 11,120.00; la persona escribe SAB 47.82, BVL 2.34, CAVALI 5.00 y fondo de liquidación 0.00. | El sistema calcula SMV 1.50, F. gar. 0.83 e IGV 10.08 y el neto 11,052.43, idéntico a la póliza, sin correcciones. | `INV-RF-63`, `INV-C3`, `INV-RNF-01` |
+| **`INV-S-02`** | **IGV sin SMV y mínimo de CAVALI:** misma venta; CAVALI escrito 5.00 (el 0.04095 % daría 4.55). | IGV = 18 % × (47.82 + 2.34 + 5.00 + 0.83) = 10.08; la SMV no entra en la base. | `INV-RN-38`, `INV-RN-39`, `INV-C3` |
+| **`INV-S-03`** | **Corrección con la póliza (compra 27/10/2026):** importe S/ 12,402.00; variables escritos 53.33 / 2.60 / 5.07 / 0.00; el cálculo da SMV 1.67, IGV 11.15 y neto 12,476.75; la póliza dice 12,476.78. | No deja guardar hasta corregir SMV a 1.69 e IGV a 11.16; guarda el monto calculado y el final y audita la corrección. | `INV-RN-35`, `42`, `INV-I-02`, `INV-RNF-06` |
 | **`INV-S-04`** | **Venta parcial con costo promedio y dividendo:** dos compras, dividendo de S/ 200.00 y venta de la mitad (ejemplo de `INV-C4`). | x = 3,847.09; div = 100.00; t = 90; ganancia 274.55; 28.94 % anual; quedan 1,000 acciones a 3,847.08. | `INV-RF-64`, `65`, `INV-RN-43` |
-| **`INV-S-05`** | **Cambio de tarifario:** se cambia la tasa SAB de 0.43 % a 0.40 % con vigencia 01/01/2027. | Operaciones de 2026 sin cambios; operaciones de 2027 proponen 0.40 %. | `INV-RF-75`, `INV-I-05`, `INV-RNF-02` |
+| **`INV-S-05`** | **Cambio de parámetro fijo:** se cambia `inv.smv_tasa` en `K9` con vigencia 01/01/2027. | Operaciones de 2026 sin cambios; operaciones de 2027 calculan la SMV con la nueva tasa. | `INV-RF-68`, `INV-I-05`, `INV-RNF-02` |
 | **`INV-S-06`** | **Venta en corto:** intento de vender 1,500 acciones con 1,000 en cartera, o de anular la compra que respalda una venta. | Ambos rechazados con mensaje claro. | `INV-I-01` |
 | **`INV-S-07`** | **Monedas separadas:** renta fija en S/ y en US$. | Dos secciones; ningún total mezclado; ranking por moneda. | `INV-RF-66`, `74`, `INV-I-03` |
 | **`INV-S-08`** | **Sin ganancia en papel:** posición abierta con precio de cierre registrado mayor al costo. | Ninguna pantalla ni respuesta de la API muestra valor de mercado ni ganancia estimada. | `INV-RN-34`, `INV-I-04` |
-| **`INV-S-09`** | **Analista delegado:** Analista con `inv.registrar_operaciones` registra una póliza y luego pide resumen, ranking, reporte y la ganancia de la operación. | Registro permitido; las demás consultas `HTTP 403`; la respuesta del registro no incluye ganancia ni costo promedio. | `INV-RN-40`, `INV-I-08`, `INV-RNF-03` |
+| **`INV-S-09`** | **Analista delegado:** Analista con `inv.registrar_operaciones` registra una póliza y luego pide resumen, ranking, resumen anual e impuestos pagados y la ganancia de la operación. | Registro permitido; las demás consultas `HTTP 403` (sin `inv.ver_cartera` ni `inv.ver_resumen_anual`); la respuesta del registro no incluye ganancia ni costo promedio. | `INV-RN-40`, `INV-I-08`, `INV-RNF-03` |
 | **`INV-S-10`** | **Interés de plazo fijo (360):** S/ 100,000.00 al 7 % por 180 días. | Interés esperado S/ 3,440.80. | `INV-RF-61`, `INV-C2` |
 | **`INV-S-11`** | **Alerta idempotente de vencimiento:** el planificador corre tres veces el día de aviso. | Una sola alerta por depósito, al Dueño. | `INV-RF-62`, `NUC-RNF-09` |
-| **`INV-S-12`** | **Reporte tributario:** 2026 con +174.55, −1,424.35 y +2,000.00 en soles; otro año solo con pérdidas. | Renta neta 750.20 → impuesto 37.51; año con pérdidas → 0.00; el reporte guarda sus parámetros. | `INV-RF-67`, `INV-RN-17`, `INV-I-09` |
+| **`INV-S-12`** | **Resumen anual 2026:** ventas en soles +174.55, −300.00 y +2,000.00; dividendo bruto 210.53 (retención 10.53); impuestos registrados: retenciones CAVALI 108.73 y saldo a favor 15.00; una venta en dólares +US$ 300.00. | Sección soles: resultado de ventas S/ 1,874.55, dividendos netos S/ 200.00, impuestos pagados netos S/ 93.73, resultado después de impuestos S/ 1,780.82. Sección dólares: US$ 300.00 sin impuestos. Nunca se suman; el sistema no muestra ningún impuesto calculado. | `INV-RF-67`, `INV-RF-76`, `INV-RN-30`, `INV-RN-48`, `INV-I-03` |
 | **`INV-S-13`** | **Saldo mensual reemplazado:** se ingresa dos veces el saldo de noviembre. | Pide confirmación, queda un solo saldo vigente y el anterior en auditoría. | `INV-RF-60`, `INV-I-06` |
 | **`INV-S-14`** | **Alerta de ±5 %:** cierre anterior 4.00, nuevo cierre 3.78 y al día siguiente 3.85. | Alerta por −5.50 % (4.00 → 3.78); sin alerta para 3.85, que varía +1.85 % frente a 3.78. | `INV-RF-72`, `INV-RN-44` |
 | **`INV-S-15`** | **Contrato de tasa (futuro):** C1 consulta la tasa con el módulo activo e inactivo. | Recibe porcentaje sin montos, o "no disponible". | `INV-RF-69` |
 | **`INV-S-16`** | **Aislamiento:** usuario de otra organización consulta una operación `inv_`. | Hereda `S01` del núcleo: 0 filas y acceso auditado. | `NUC-RNF-14`, `NUC-I-01` |
+| **`INV-S-17`** | **Impuesto pagado anulado y retención de 10 años:** el Dueño registra una retención CAVALI de 2026 con constancia, la anula por error de monto y la vuelve a registrar; luego intenta borrarla y da de baja el negocio de inversiones. | La anulada queda visible en el historial con motivo y no suma; no existe borrado; tras la baja, los registros y la constancia siguen hasta `conservar_hasta` = 31/12/2036; el historial muestra 10 años. | `INV-RF-76`, `INV-RN-49`, `INV-I-09`, `INV-RNF-07` |
 
 ---
 
@@ -1367,7 +1425,7 @@ se formalizan en el Apéndice A.4 (con `INV-C4` ampliado a posiciones y ventas p
 
 | # | Inconsistencia | Resolución en el SRS v1.0 |
 |:-:|----------------|---------------------------|
-| **1** | El issue pide INV-RF-60 a 69 y 86, pero el análisis tiene además INV-RF-70 a 75 (pedidos del cliente en la PPT y en la ronda 2). | Se especifican **todos** (`60`–`75` y `86`) para no dejar fuera lo confirmado por el cliente. |
+| **1** | El issue pide INV-RF-60 a 69 y 86, pero el análisis tiene además INV-RF-70 a 75 (pedidos del cliente en la PPT y en la ronda 2). | Se especifican **todos** (`60`–`74`, el nuevo `76` y, como futuros, `75` y `86`) para no dejar fuera lo confirmado por el cliente. |
 | **2** | El issue pide un "contrato de publicación de tasa ponderada hacia C1-P-09", pero C1 ya no la usa (`C1-RN-49`) e `INV-RF-69` es W/Futuro. | Se especifica el **contrato** (consulta, evento y reglas) como futuro; C1-P-09 sigue con la tasa manual en etapa 2 (`INV-D-09`). |
 | **3** | `INV-RF-68` dice "activar por organización"; el núcleo activa módulos por negocio (`NUC-D-01`). | Negocio dedicado "Inversiones" por organización (`INV-D-02`). |
 | **4** | El análisis dice que el módulo "no se mezcla con Finanzas", pero el núcleo tiene un tipo de cuenta `inversion` en `K4`. | El módulo no usa `K4` (`INV-D-03`); la cuenta `inversion` del núcleo queda para negocios operativos. |
@@ -1376,18 +1434,22 @@ se formalizan en el Apéndice A.4 (con `INV-C4` ampliado a posiciones y ventas p
 | **7** | `07-fases` decía "se valoriza con el último precio ingresado", contra `INV-RN-34`. | No hay valorización; el precio manual solo dispara la alerta (`INV-D-07`). |
 | **8** | `04-procesos` decía que C1-P-09 usa la tasa ponderada. | Superado por `C1-RN-49`; ver punto 2. |
 | **9** | `INV-C4` solo cubría una compra y una venta ("compro a x, vendo a y"). | Se agrega la posición a costo promedio con fecha promedio y atribución proporcional de dividendos (`INV-RN-43`); en el caso simple da el mismo resultado que el método del cliente. |
-| **10** | El ejemplo de la reunión (costo real 3.84 sobre 3.74, ~2.7 %) no coincide con las pólizas reales (~0.6 %). | Se reemplaza por ejemplos calculados con el tarifario real (`INV-C4`); el de la reunión queda solo como ilustración en el análisis. |
+| **10** | El ejemplo de la reunión (costo real 3.84 sobre 3.74, ~2.7 %) no coincide con las pólizas reales (~0.6 %). | Se reemplaza por ejemplos calculados con las tasas de las pólizas reales (`INV-C4`); el de la reunión queda solo como ilustración en el análisis. |
 | **11** | El ranking incluía "bolsa" sin decir con qué rendimiento, si no se valoriza. | Bolsa entra con su rendimiento anual **realizado** de los últimos 12 meses (`INV-RN-45`). |
+| **12** | El análisis presentaba las dos pólizas del piloto como compra y venta de la misma posición (pérdida de −S/ 1,424.35). | La venta (09/01/2026) es **anterior** a la compra (27/10/2026): no son un par. Se usan solo para verificar los costos (`INV-C3`); el ejemplo de resultado se rehízo (`INV-C6`). |
+| **13** | El análisis proponía un reporte tributario con impuesto estimado (tasa 5 %, deducción en UIT, pérdidas por recompra). | **Decisión del equipo (29/Dic/2026):** no se calcula el impuesto; resumen anual + registro de impuestos pagados con historial de 10 años (`INV-D-10`, `INV-RF-67`, `INV-RF-76`). |
+| **14** | El análisis proponía un tarifario por SAB que propone todos los costos. | **Decisión del equipo (29/Dic/2026):** los costos variables se copian de la póliza y los fijos se calculan (`INV-D-05`); el tarifario pasa a futuro (`INV-RF-75`, W). |
 
 ### D.2 Puntos acotados pendientes *(no bloquean el incremento INV-1)*
 
 | ID | Punto por confirmar | Default aplicado en el SRS v1.0 | Cuándo y con quién |
 |----|---------------------|---------------------------------|--------------------|
-| **`INV-Q-43`** | Tipo de cambio para expresar en soles las operaciones en dólares en el reporte tributario. | TC registrado en cada operación (compra y venta), configurable. | Contador, antes del incremento INV-3. |
-| **`INV-Q-45`** | Mínimo de la comisión SAB del piloto, tramos y si hace day trading. | Sin mínimo SAB ni tramos; modalidad contado. El usuario corrige con la póliza. | Cliente, con una póliza de monto pequeño. |
+| ~~`INV-Q-43`~~ | ~~Tipo de cambio para expresar en soles las operaciones en dólares en el reporte tributario.~~ | **Resuelta por el equipo (29/Dic/2026):** las operaciones en dólares se quedan en dólares (`INV-RN-48`); el contador convierte al declarar. | Confirmar con el contador que la sección en dólares del resumen anual le sirve tal cual. |
+| **`INV-Q-45`** | Mínimo de la comisión SAB del piloto, tramos y si hace day trading. | **Ya no bloquea:** los costos variables se copian de la póliza (`INV-D-05`). Solo sirve para el tarifario futuro (`INV-RF-75`). | Cliente, cuando se priorice `INV-RF-75`. |
 | **`INV-Q-46`** | Diferencias de 1–2 céntimos en la póliza de compra; significado de "0-.02745 %" y del fondo de liquidación. | Redondeo por concepto; corrección manual con la póliza. | Cliente o su SAB. |
 | **`INV-Q-47`** | Precio de referencia de la alerta de ±5 %: cierre anterior registrado o precio de compra. | Cierre anterior; si no hay, precio de bolsa promedio de compra (`INV-RN-44`). | Cliente, al validar el prototipo. |
 | **`INV-Q-48`** | Confirmar el costo promedio ponderado y la atribución proporcional de dividendos en ventas parciales. | `INV-RN-43`. | Cliente (con un ejemplo de dos compras) y contador. |
 | **`INV-Q-49`** | ¿El Dueño delegará la digitación de pólizas o saldos al analista? | Sin acceso por defecto; permiso `CONF` de solo registro. | Cliente. |
-| **`INV-Q-50`** | Tratamiento tributario: tasa efectiva, deducción anual en UIT, pérdidas por recompra en 30 días y costo computable. | Tasa 5 %, deducción 0, pérdidas solo marcadas (no excluidas), costo promedio. Todo en `K9`. | Contador, antes de liberar `INV-RF-67`. |
+| ~~`INV-Q-50`~~ | ~~Tratamiento tributario: tasa efectiva, deducción anual en UIT, pérdidas por recompra en 30 días y costo computable.~~ | **Descartada (29/Dic/2026):** el sistema no calcula el impuesto (`INV-D-10`). | — |
+| **`INV-Q-51`** | ¿Dónde ve el cliente las retenciones que le hace CAVALI y sus constancias? ¿Tiene registrado en CAVALI el costo de sus acciones (si no, CAVALI retiene sobre el precio total)? | El Dueño registra a mano cada retención o un total por año (`INV-RF-76`); el módulo no se conecta con CAVALI. | Cliente, antes de liberar `INV-RF-76`. |
 | **`NUC-Q-39`** | Métrica de la tarjeta de inversiones en el Holding View. | Rendimiento ponderado de renta fija y anual realizado de bolsa, **por moneda**. | Cliente, al iniciar la etapa 2. |

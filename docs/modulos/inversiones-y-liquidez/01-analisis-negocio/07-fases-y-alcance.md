@@ -1,6 +1,6 @@
 # 07. Fases y alcance
 
-**Etapa 2:** cuentas, plazos fijos (con alerta de vencimiento), operaciones de BVL, dividendos, rendimientos y **reporte tributario anual**.
+**Etapa 2:** cuentas, plazos fijos (con alerta de vencimiento), operaciones de BVL, dividendos, rendimientos y ~~**reporte tributario anual**~~ **resumen anual con impuestos pagados** (29/Dic/2026).
 
 **Etapa 3 o después:** importar Excel o CSV de movimientos.
 

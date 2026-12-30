@@ -108,7 +108,10 @@ públicas (tarifarios de SAB y blogs) y es **referencial** (INV-Q-45).
 de la operación, por los tramos y por los **mínimos** que pesan más en órdenes pequeñas (como el de CAVALI en la venta);
 (3) **el tipo de operación** (contado o day trading); y (4) **cambios de tarifario** en el tiempo.
 
-**Cómo lo calcula el sistema** [PROPUESTO]:
+~~**Cómo lo calcula el sistema** [PROPUESTO]:~~ **Superado por decisión del equipo (29/Dic/2026):** la persona **escribe** los
+costos variables (SAB, BVL, CAVALI, fondo de liquidación) copiándolos de la póliza y el sistema **calcula** los fijos (SMV,
+fondo de garantía e IGV), todos editables; el tarifario pasa a futuro (INV-RF-75). Ver [SRS, INV-C3](../02-srs/01-srs-inversiones-y-liquidez.md).
+Propuesta original, solo como historial:
 ```
 Para cada concepto c, con el tarifario vigente de la SAB en la fecha de la operación:
   tasa_c     = tasa del tramo que corresponde al monto y al tipo de operación
@@ -160,18 +163,26 @@ Rendimiento ponderado % = Σ (monto_k × rendimiento_k) / total invertido
 **Monedas (P14 e INV-Q-20)** [CONFIRMADO]: hay inversiones en **soles** y en **dólares**, y se muestran **por separado**:
 un total, un rendimiento ponderado y un ranking en S/ y otros en US$ (INV-RN-36). ~~Para un total consolidado, los montos
 en US$ se convierten a S/ con un tipo de cambio que ingresa el dueño~~ → **no hay total consolidado** (30/Nov). Los
-rendimientos % de cada instrumento se calculan en su moneda de origen. El tipo de cambio solo se usa en el reporte
-tributario (INV-C6, INV-Q-43).
+rendimientos % de cada instrumento se calculan en su moneda de origen. ~~El tipo de cambio solo se usa en el reporte
+tributario~~: tampoco el reporte tributario convierte (INV-Q-43, 29/Dic/2026).
 
-### INV-C6. Reporte tributario anual (ganancias de capital)
+### INV-C6. ~~Reporte tributario anual (ganancias de capital)~~ → Resumen anual e impuestos pagados
+
+**Decisión del equipo (29/Dic/2026):** el sistema **no calcula ni estima** el impuesto. Muestra un **resumen anual por moneda**
+(ganancias, pérdidas, resultado de ventas, dividendos, intereses) y el Dueño **registra lo que pagó** a SUNAT (retenciones de
+CAVALI, pago de la declaración, devoluciones), con historial de **10 años** ([SRS, INV-C6 e INV-RF-76](../02-srs/01-srs-inversiones-y-liquidez.md)).
+Lo siguiente queda como historial:
+
 ```
 Ganancia neta del año = Σ ganancias − Σ pérdidas   (operaciones realizadas en el año)
 Impuesto estimado     = max(0, ganancia neta − exoneración aplicable) × 5 %
 ```
 > **Validar con contador:** para personas naturales domiciliadas, la ganancia de capital por venta de
-> valores tributa un **5 % efectivo**. Existe o ha existido una **exoneración de las primeras 5 UIT** para
-> valores negociados en la BVL bajo ciertas condiciones. El sistema solo debe **calcular y reportar**;
+> valores tributa un **5 % efectivo**. ~~Existe o ha existido una exoneración de las primeras 5 UIT~~ (la exoneración de la
+> Ley 30341 era de 100 UIT y venció en 2023; desde 2024 CAVALI retiene el 5 % en cada venta con ganancia). El sistema solo debe **calcular y reportar**;
 > la tasa y la exoneración deben ser **parámetros configurables**.
 >
-> **Operaciones en dólares (P14):** para el reporte tributario las ganancias en US$ deben expresarse en soles. Qué tipo de
-> cambio usar (el del día de cada operación u otro) debe definirlo el contador [PREGUNTA INV-Q-43].
+> ~~**Operaciones en dólares (P14):** para el reporte tributario las ganancias en US$ deben expresarse en soles. Qué tipo de
+> cambio usar debe definirlo el contador.~~ **Decisión del equipo (29/Dic/2026):** las ventas en dólares se quedan en dólares, en una sección
+> aparte del reporte; el contador las convierte al declarar. Como no se convierte, una pérdida en US$ no compensa una ganancia en
+> S/ dentro del sistema ([SRS, INV-RN-48](../02-srs/01-srs-inversiones-y-liquidez.md)).
