@@ -16,7 +16,7 @@
 | C2-RN-08 | Un vehículo en consignación no forma parte del activo del negocio. | 2.2 | [INFERIDO] |
 | C2-RN-09 | Un vehículo se vende una sola vez; una reserva bloquea el inventario. | 2.2 | [INFERIDO] |
 | C2-RN-10 | Cobro por hitos: cada hito requiere su condición (por ejemplo, acta de conformidad). | 2.3 | [MAPEO] |
-| C2-RN-11 | Cada operación multimoneda guarda el tipo de cambio aplicado. | 2.4 | [INFERIDO] |
+| C2-RN-11 | ~~Cada operación multimoneda guarda el tipo de cambio aplicado.~~ Cada operación queda en su moneda, en una cuenta de esa moneda; el núcleo no guarda tipo de cambio (`MOD-D-12`, 02/Ene/2027). | 2.4 | ~~[INFERIDO]~~ [EQUIPO] |
 
 ## Cálculos
 

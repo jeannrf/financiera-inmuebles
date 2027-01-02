@@ -9,7 +9,7 @@
 | INV-RN-30 | El sistema solo **calcula y reporta**. Tasa y exoneración son parámetros. | [INFERIDO de la reunión] |
 | INV-RN-31 | El rendimiento de una operación se **anualiza con regla de tres** (proporción lineal según los días que duró), no con interés compuesto. | [CONFIRMADO — cuestionario P13, 11/Nov/2026] |
 | INV-RN-32 | Si la acción pagó **utilidades o dividendos** durante el período, se suman a la ganancia. | [CONFIRMADO — P13] |
-| INV-RN-33 | Hay inversiones en **soles (S/)** y en **dólares (US$)**. Cada cuenta, depósito u operación guarda su moneda y nunca se mezcla sin un tipo de cambio registrado. | [CONFIRMADO — P14] |
+| INV-RN-33 | Hay inversiones en **soles (S/)** y en **dólares (US$)**. Cada cuenta, depósito u operación guarda su moneda y nunca se mezcla ~~sin un tipo de cambio registrado~~ (no hay tipo de cambio: INV-D-08, `MOD-D-12`). | [CONFIRMADO — P14] |
 | INV-RN-34 | **No** se muestra ganancia estimada ("en papel") de acciones que aún no se venden: solo cuenta la ganancia **realizada**. | [CONFIRMADO — P14] |
 | INV-RN-35 | Los costos de cada operación bursátil se registran **por concepto**, como en la póliza: comisión SAB, comisión BVL, contribución CAVALI, comisión SMV, fondo de liquidación y fondo de garantía, luego subtotal, IGV e importe neto. El sistema **propone** cada monto con el tarifario de la SAB (INV-C3) y el usuario puede **corregirlo con el monto de la póliza**, que es el que vale. | [CONFIRMADO — pólizas reales, 30/Nov] / [PROPUESTO] la propuesta automática |
 | INV-RN-38 | El **IGV (18 %)** se calcula sobre SAB + BVL + CAVALI + fondo de garantía, **no** sobre la comisión SMV. Cada concepto se redondea a 2 decimales antes de sumar. | [INFERIDO de las pólizas reales, 30/Nov → INV-Q-46] |

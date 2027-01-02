@@ -48,7 +48,7 @@ docs/
 
 | Parte | Análisis de negocio | Validación | SRS, modelado, arquitectura, UX |
 |-------|---------------------|------------|----------------|
-| [General](general/01-analisis-negocio/00-README.md) | ✅ Borrador v0.3 | Modelo SaaS sin validar con el cliente | ✅ [SRS v1.0](general/02-srs/README.md) (núcleo + motor cobro recurrente); ✅ [modelado v1.0](general/03-modelado/README.md) (dominio, ERD, estados y actividades); ⏳ arquitectura y UX |
+| [General](general/01-analisis-negocio/00-README.md) | ✅ Borrador v0.3 | Modelo SaaS sin validar con el cliente | ✅ [SRS v1.0](general/02-srs/README.md) (núcleo + motor cobro recurrente); ✅ [modelado v1.1](general/03-modelado/README.md) (dominio, ERD, estados y actividades, diccionario semántico-ontológico); ⏳ arquitectura y UX |
 | [Clúster 1: Activos y Alquileres](clusters/cluster-1-activos-alquileres-espacios/README.md) | ✅ Borrador v0.3 | 🟢 Cliente real (1.1 y 1.2) | ✅ [SRS v1.0](clusters/cluster-1-activos-alquileres-espacios/02-srs/README.md); ⏳ modelado, arquitectura y UX |
 | [Clúster 2: Comercial de Alto Valor](clusters/cluster-2-comercial-alto-valor/README.md) | ✅ Borrador v0.1 | 🟡 Hipótesis | ⏳ Pendiente |
 | [Clúster 3: Servicios Profesionales](clusters/cluster-3-servicios-profesionales-proyectos/README.md) | ✅ Borrador v0.1 | 🟡 Hipótesis | ⏳ Pendiente |

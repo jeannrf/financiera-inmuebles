@@ -3,12 +3,12 @@
 | Atributo | Valor |
 |----------|-------|
 | **Documento** | `MOD-NUC-01` |
-| **Versión** | 1.0 |
-| **Fecha** | 2026-12-31 |
-| **Issue** | Diseño del Modelo Conceptual y ERD del Núcleo SaaS y Motores |
+| **Versión** | 1.1 — sin tipo de cambio, soles y dólares separados (`MOD-D-12`) |
+| **Fecha** | 2027-01-02 (v1.0: 2026-12-31) |
+| **Issue** | `FIN-7` — Diseño del Modelo Conceptual y ERD del Núcleo SaaS y Motores |
 | **Alcance** | Tablas `nuc_` del núcleo (contextos `K1`–`K9`) y `mcr_` del Motor de Contratos y Cobro Recurrente |
 | **Fuentes normativas** | [SRS del Núcleo](../02-srs/01-srs-nucleo-saas.md) (§2.4, §3.1.5, §3.3, §3.5, Apéndice A) y [Especificación del Motor de Cobro Recurrente](../02-srs/02-especificacion-motor-cobro-recurrente.md) (§2, §3, §5) |
-| **Documento complementario** | [02. Diagramas de estados y actividades](02-diagramas-estados-y-actividades-nucleo.md) |
+| **Documentos complementarios** | [02. Diagramas de estados y actividades](02-diagramas-estados-y-actividades-nucleo.md) · [03. Diccionario semántico-ontológico de atributos](03-diccionario-semantico-ontologico-nucleo.md) |
 
 ---
 
@@ -43,7 +43,7 @@ tipos exactos y restricciones. Cada cambio respecto de los diagramas del SRS se 
 | `organizacion_id NOT NULL` | Toda tabla con datos de un cliente lleva la organización y se protege con `FORCE ROW LEVEL SECURITY`. | `NUC-RNF-14`, `NUC-I-01` |
 | `negocio_id NOT NULL` | Toda tabla cuyos datos pertenecen a un negocio lleva el negocio. | `NUC-D-12`, SRS motor §2 |
 | `NUMERIC_14_2` | **`NUMERIC(14,2)`**: montos de dinero. Se escribe así porque Mermaid no admite comas dentro del tipo. | `NUC-RNF-10`, `NUC-I-14` |
-| `NUMERIC_10_6` | **`NUMERIC(10,6)`**: tipos de cambio y factores. | `NUC-RNF-10` |
+| `NUMERIC_10_6` | **`NUMERIC(10,6)`**: factores y porcentajes (por ejemplo, un incremento programado). ~~Tipos de cambio~~: el modelo no guarda tipo de cambio (`MOD-D-12`). | `NUC-RNF-10` |
 | `TIMESTAMPTZ` | Fecha y hora con zona horaria (los negocios operan en `America/Lima`). | `NUC-CU-20` |
 | `ref_tipo` + `ref_id` | Referencia polimórfica `RefRegistro`: apunta a un registro de cualquier capa sin FK física; el servidor la valida contra el catálogo `D1`. | `NUC-D-13`, SRS núcleo §3.5 |
 | `PK` / `FK` / `UK` | Clave primaria / clave foránea / restricción de unicidad. | — |
@@ -96,14 +96,16 @@ flowchart LR
 | La cuota de cada mes | Una **deuda** que el sistema genera sola el día pactado | No se olvida ni se duplica ninguna cuota. |
 | El voucher que le mandan | Un **pago** con su comprobante, que espera su revisión | Nada cuenta como cobrado hasta que una persona lo confirma. |
 | Lo que entró al banco | Un **movimiento** en la cuenta, que no se puede editar ni borrar | Si hubo un error, se corrige con un registro de reversa y queda la huella. |
+| Sus soles y sus dólares | **Cuentas separadas por moneda**: una cuenta es en soles o en dólares, nunca las dos | Lo que se cobra en soles queda en soles y lo que se cobra en dólares queda en dólares; los totales se muestran por separado y el sistema nunca los convierte. |
 | La garantía del inquilino | Un **fondo de terceros**, separado de sus ingresos | La garantía nunca infla sus ganancias. |
 | Los avisos | **Alertas** por vencimientos y atrasos, en la app y por correo | Se entera a tiempo, sin revisar todo a mano. |
 
-**Tres promesas del modelo:**
+**~~Tres~~ Cuatro promesas del modelo:**
 
 1. **Nada se borra.** Montos, tarifas y movimientos se conservan al menos 10 años; los cambios crean un registro nuevo.
 2. **El dinero de terceros no es suyo.** Las garantías se guardan aparte y no entran a su estado de resultados.
 3. **Sus datos son solo suyos.** Ningún otro cliente puede ver ni deducir su información.
+4. **Soles y dólares por separado.** Cada cuenta es de una sola moneda y el sistema nunca convierte: no depende de un tipo de cambio que cambia cada día.
 
 ---
 
@@ -173,7 +175,6 @@ erDiagram
     nuc_organizacion {
         UUID id PK
         VARCHAR nombre
-        VARCHAR moneda_consolidacion "PEN o USD"
         VARCHAR estado "Activa, Suspendida, DadaDeBaja"
         TIMESTAMPTZ creado_en
     }
@@ -189,7 +190,7 @@ erDiagram
         UUID id PK
         UUID organizacion_id FK
         VARCHAR nombre
-        VARCHAR moneda_base "PEN o USD"
+        VARCHAR moneda_base "PEN o USD; solo valor por defecto, no convierte"
         VARCHAR zona_horaria "America/Lima"
         UUID plantilla_id FK "nulo si no usa plantilla"
         VARCHAR estado "EnConfiguracion, Activo, Suspendido, DadoDeBaja"
@@ -235,9 +236,9 @@ erDiagram
 
 | Tabla | Para qué sirve (según la documentación) | Fuente | Restricciones clave |
 |-------|------------------------------------------|--------|---------------------|
-| **`nuc_organizacion`** | El **cliente que contrata el SaaS** y la frontera absoluta de aislamiento: todo dato de cliente cuelga de ella. `moneda_consolidacion` es la moneda en que el Holding View suma sus negocios. | Glosario A.5; `NUC-RN-20`; A.1.1 | Es la raíz del RLS: la política compara su `id` con `app.organizacion_id`. |
+| **`nuc_organizacion`** | El **cliente que contrata el SaaS** y la frontera absoluta de aislamiento: todo dato de cliente cuelga de ella. ~~`moneda_consolidacion` es la moneda en que el Holding View suma sus negocios.~~ No tiene moneda propia: el Holding View muestra **un total por moneda** (S/ por un lado, US$ por otro) y nunca los suma entre sí (`MOD-D-12`). | Glosario A.5; `NUC-RN-20`; A.1.1 | Es la raíz del RLS: la política compara su `id` con `app.organizacion_id`. |
 | **`nuc_suscripcion`** `[PROPUESTO]` como tabla | El **plan contratado** (`fundador` o `regular`) y su vigencia. En A.1.1 era un texto dentro de `Organizacion`; §2.4 lo lista como concepto propio y §3.1.4 ya nombra la tabla `nuc_suscripcion`. Un cambio de plan crea una fila nueva. | §2.4 (`K1`); `NUC-RF` de facturación SaaS (Etapa 3+); §3.1.4 | `NUC-RN-01`: el plan anterior no se sobrescribe. |
-| **`nuc_negocio`** | Cada **actividad económica** del dueño: tiene su moneda base, zona horaria, plantilla, cuentas, obligaciones y su propio calendario de períodos. El objetivo mensual se guarda como parámetro con vigencia (`nuc_parametro`, clave de meta mensual). | §2.3; `NUC-RF` de N negocios; `NUC-D-11`, `NUC-D-12`; ciclo de vida en §3.2.1 | Estados del ciclo de vida de `Negocio` (ver documento 02). |
+| **`nuc_negocio`** | Cada **actividad económica** del dueño: tiene su moneda base (solo la moneda que se propone por defecto al crear cuentas y tarifas; no sirve para convertir, `MOD-D-12`), zona horaria, plantilla, cuentas, obligaciones y su propio calendario de períodos. El objetivo mensual se guarda como parámetro con vigencia (`nuc_parametro`, clave de meta mensual). | §2.3; `NUC-RF` de N negocios; `NUC-D-11`, `NUC-D-12`; ciclo de vida en §3.2.1 | Estados del ciclo de vida de `Negocio` (ver documento 02). |
 | **`nuc_modulo`** | **Catálogo global** de piezas de software: motores (Capa 2), paquetes de clúster (Capa 3) y módulos extra. | `NUC-RF` de catálogo versionado; A.1.1 | Tabla global, sin `organizacion_id`. |
 | **`nuc_version_modulo`** `[PROPUESTO]` como tabla | Cada **versión publicada** de un módulo, para poder activar una versión concreta y revertir (publicación por tandas). En A.1.1 era el atributo `Modulo.version`; §2.4 lo lista como concepto propio. | §2.4 (`K1`); `NUC-RF` de publicación progresiva | `UNIQUE (modulo_codigo, version)`. |
 | **`nuc_plantilla`** | La **configuración por rubro** (Capa 4): vocabulario, campos extra, estados y cargos base, versionada. Ejemplo: `1.1-inmobiliaria` muestra "Inquilino" donde el núcleo dice "Cliente". | §2.1 (Capa 4); `NUC-RF` de configuración declarativa; `NUC-D-01` | `UNIQUE (codigo, version)`. Tabla global. |
@@ -390,7 +391,7 @@ erDiagram
         UUID negocio_id FK
         VARCHAR nombre
         VARCHAR tipo "caja, banco, billetera, inversion"
-        VARCHAR moneda
+        VARCHAR moneda "PEN o USD; una sola y no cambia"
         BOOLEAN activo
     }
     nuc_periodo {
@@ -414,7 +415,7 @@ erDiagram
         VARCHAR concepto
         NUMERIC_14_2 monto "CHECK mayor que 0"
         NUMERIC_14_2 saldo "CHECK entre 0 y monto"
-        VARCHAR moneda
+        VARCHAR moneda "la de su tarifa o concepto"
         DATE vence_en
         VARCHAR estado "Pendiente, Parcial, Vencida, Pagada, Anulada"
         VARCHAR origen "manual o generador E1"
@@ -427,6 +428,7 @@ erDiagram
         UUID negocio_id FK
         VARCHAR politica "por_pago o por_cierre_de_caja"
         NUMERIC_14_2 monto_declarado "arqueo ciego, opcional"
+        VARCHAR moneda "PROPUESTO: la de todos sus pagos"
         VARCHAR estado "PorVerificar, Verificado, Rechazado"
         UUID verificado_por FK
         TIMESTAMPTZ verificado_en
@@ -443,8 +445,7 @@ erDiagram
         UUID categoria_id FK "solo cobro_directo"
         UUID centro_costo_id FK "solo cobro_directo"
         NUMERIC_14_2 monto "CHECK mayor que 0"
-        VARCHAR moneda
-        NUMERIC_10_6 tipo_cambio "1.000000 si es la moneda base"
+        VARCHAR moneda "igual a la de su cuenta"
         VARCHAR medio
         DATE fecha_operacion
         VARCHAR estado "PorVerificar, Verificado, Rechazado, Revertido"
@@ -475,8 +476,7 @@ erDiagram
         UUID periodo_id FK "periodo Abierto"
         VARCHAR clase "ingreso, egreso, transferencia, fondo_terceros, saldo_a_favor"
         NUMERIC_14_2 monto "con signo"
-        VARCHAR moneda
-        NUMERIC_10_6 tipo_cambio
+        VARCHAR moneda "igual a la de su cuenta"
         UUID categoria_id FK "NULL si transferencia o fondo_terceros"
         UUID centro_costo_id FK
         UUID pago_id FK
@@ -494,7 +494,7 @@ erDiagram
         UUID negocio_id FK
         UUID contacto_id FK "dueño del dinero"
         VARCHAR concepto "garantia, prima, suplido"
-        VARCHAR moneda
+        VARCHAR moneda "la de la cuenta que lo custodia"
         NUMERIC_14_2 saldo_disponible "CHECK mayor o igual a 0"
     }
     nuc_contacto ||--o{ nuc_obligacion : "debe o cobra"
@@ -522,15 +522,15 @@ erDiagram
 |-------|------------------------------------------|--------|---------------------|
 | **`nuc_categoria`** | **Clasifica ingresos y egresos** para el P&L ("Alquileres", "Mantenimiento", "Arbitrios"). | A.1.2; `NUC-RF` de ingresos y egresos | `tipo IN ('ingreso','egreso')`. |
 | **`nuc_centro_costo`** | **A qué unidad se carga el dinero**. Apunta a un registro de otra capa por `RefRegistro` (un departamento de `c1`, un contrato de `mcr`), así el núcleo no necesita saber qué es un departamento. | `NUC-D-13`; tabla de parametrización de `E2`–`E4` en A.3 ("Unidad / Inmueble" en C1) | `UNIQUE (negocio_id, ref_tipo, ref_id)`. |
-| **`nuc_cuenta`** | **Dónde está el dinero**: caja, banco, billetera o inversión, cada una en su moneda. Su saldo se calcula desde los movimientos, no se guarda. | `NUC-CU-12`; `NUC-RF` de cuentas y conciliación | `tipo IN ('caja','banco','billetera','inversion')`. |
+| **`nuc_cuenta`** | **Dónde está el dinero**: caja, banco, billetera o inversión, **cada una en una sola moneda**: una cuenta en soles nunca recibe dólares y al revés. Si el negocio maneja las dos monedas, tiene dos cuentas. Su saldo se calcula desde los movimientos, no se guarda. | `NUC-CU-12`; `NUC-RF` de cuentas y conciliación; `MOD-D-12` | `tipo IN ('caja','banco','billetera','inversion')`; `moneda IN ('PEN','USD')`, y un trigger impide cambiarla después de creada. |
 | **`nuc_periodo`** | El **mes contable de cada negocio**. Pueden coexistir varios abiertos; un período cerrado es definitivo y no admite movimientos. | `NUC-CU-14`; `NUC-D-12`; `NUC-RN-11`; `NUC-I-11` | `UNIQUE (negocio_id, anio, mes)`; `Cerrado` es estado terminal. |
 | **`nuc_obligacion`** | **Una deuda por cobrar o por pagar**: es una sola tabla para los dos sentidos. `saldo` es lo que falta pagar. `origen` y `ref_tipo`/`ref_id` dicen quién la generó (una persona o el contrato `mcr.contrato` vía `E1`). | `NUC-D-04`; `NUC-CU-08`; `E1`; ciclo de vida en §3.2.4 | `CHECK (monto > 0)`; `CHECK (saldo >= 0 AND saldo <= monto)` (`NUC-I-03`). |
-| **`nuc_lote_verificacion`** | La **aprobación humana** de uno o varios pagos: pago por pago (alquileres) o por cierre de caja con arqueo ciego (alto volumen). Una persona decide si el comprobante es válido. | `NUC-D-06`; `E4`; `NUC-RN-04`; escenario `S05` | `verificado_por <> pago.registrado_por` salvo `E4.permitir_autoverificacion` (`NUC-I-15`). |
-| **`nuc_pago`** | **Dinero que alguien dice que entró o salió** de una cuenta, con su comprobante. Nace en `PorVerificar` y no cuenta en nada hasta verificarse. `tipo_imputacion` dice si paga deudas, si es una venta al contado o si queda como saldo a favor. | `NUC-D-05`; `NUC-CU-09`; `NUC-I-04` | `CHECK (monto > 0)`; `tipo_cambio = 1.000000` si la moneda es la base; `cobro_directo` exige categoría y centro de costo. |
-| **`nuc_aplicacion`** | **Reparte un pago entre deudas**: un pago puede cubrir varias obligaciones y una obligación puede pagarse en partes. | `NUC-D-05`; `NUC-CU-09` | `Σ monto_aplicado <= pago.monto` por pago (`NUC-I-02`, trigger); `UNIQUE (pago_id, obligacion_id)`. |
+| **`nuc_lote_verificacion`** | La **aprobación humana** de uno o varios pagos: pago por pago (alquileres) o por cierre de caja con arqueo ciego (alto volumen). Una persona decide si el comprobante es válido. | `NUC-D-06`; `E4`; `NUC-RN-04`; escenario `S05` | `verificado_por <> pago.registrado_por` salvo `E4.permitir_autoverificacion` (`NUC-I-15`); `moneda` `[PROPUESTO]`: todos los pagos del lote son de esa moneda, para que el arqueo compare soles con soles (`MOD-D-13`). |
+| **`nuc_pago`** | **Dinero que alguien dice que entró o salió** de una cuenta, con su comprobante. Nace en `PorVerificar` y no cuenta en nada hasta verificarse. `tipo_imputacion` dice si paga deudas, si es una venta al contado o si queda como saldo a favor. | `NUC-D-05`; `NUC-CU-09`; `NUC-I-04` | `CHECK (monto > 0)`; ~~`tipo_cambio = 1.000000` si la moneda es la base~~ `moneda` = moneda de su `cuenta_id` (trigger, `MOD-D-12`); `cobro_directo` exige categoría y centro de costo. |
+| **`nuc_aplicacion`** | **Reparte un pago entre deudas**: un pago puede cubrir varias obligaciones y una obligación puede pagarse en partes. | `NUC-D-05`; `NUC-CU-09` | `Σ monto_aplicado <= pago.monto` por pago (`NUC-I-02`, trigger); `UNIQUE (pago_id, obligacion_id)`; solo une un pago y una obligación **de la misma moneda**: un pago en US$ no cancela una deuda en S/ (trigger, `MOD-D-12`). |
 | **`nuc_comprobante_pago`** | La **evidencia** del pago: el archivo guardado en `K5`, el número de operación y su hash para advertir vouchers repetidos. | A.1.2; `C1-RF-30`; secuencia de `NUC-CU-09` | Índice `(organizacion_id, hash_sha256)`: advierte, no bloquea. |
-| **`nuc_movimiento`** | El **libro mayor**: el dinero confirmado y la única fuente del tablero y del P&L. **Solo se inserta.** Un error se corrige con otro movimiento que lo revierte. Una transferencia crea dos movimientos enlazados. | `NUC-D-07`, `NUC-D-08`; `NUC-CU-10`; `NUC-I-05`–`I-08`; §3.4 punto 4 | Trigger anti-`UPDATE`/`DELETE`; `UNIQUE (revierte_a) WHERE revierte_a IS NOT NULL`; `CHECK`: si `clase IN ('transferencia','fondo_terceros')` entonces `categoria_id IS NULL`; solo en período `Abierto`. |
-| **`nuc_fondo_terceros`** | **Dinero que está en la cuenta pero no es del dueño**: garantías, primas, gastos suplidos. Se recibe, se devuelve o se aplica a una deuda siempre con movimientos de clase `fondo_terceros`, que nunca entran al P&L. | `NUC-D-09`; `NUC-RN-27`; `NUC-CU-13`; `NUC-I-07` | `CHECK (saldo_disponible >= 0)`; detalle en §5.2. |
+| **`nuc_movimiento`** | El **libro mayor**: el dinero confirmado y la única fuente del tablero y del P&L. **Solo se inserta.** Un error se corrige con otro movimiento que lo revierte. Una transferencia crea dos movimientos enlazados. | `NUC-D-07`, `NUC-D-08`; `NUC-CU-10`; `NUC-I-05`–`I-08`; §3.4 punto 4 | Trigger anti-`UPDATE`/`DELETE`; `UNIQUE (revierte_a) WHERE revierte_a IS NOT NULL`; `CHECK`: si `clase IN ('transferencia','fondo_terceros')` entonces `categoria_id IS NULL`; solo en período `Abierto`; `moneda` = moneda de su cuenta, y los dos movimientos de una transferencia tienen la misma moneda y suman `0.00` (no hay transferencia S/ ↔ US$, `MOD-D-12`). |
+| **`nuc_fondo_terceros`** | **Dinero que está en la cuenta pero no es del dueño**: garantías, primas, gastos suplidos. Se recibe, se devuelve o se aplica a una deuda siempre con movimientos de clase `fondo_terceros`, que nunca entran al P&L. | `NUC-D-09`; `NUC-RN-27`; `NUC-CU-13`; `NUC-I-07` | `CHECK (saldo_disponible >= 0)`; sus movimientos van a cuentas de su misma `moneda`; detalle en §5.2. |
 
 ### 4.5 `K5` Documentos, `K6` Colaboración y `K7` Alertas
 
@@ -571,6 +571,7 @@ erDiagram
         UUID negocio_id FK
         VARCHAR tipo_operacion
         NUMERIC_14_2 monto_desde
+        VARCHAR moneda "PROPUESTO: unidad de monto_desde"
         UUID cargo_aprobador_id FK
         BOOLEAN activo
     }
@@ -651,7 +652,7 @@ erDiagram
 |-------|------------------------------------------|--------|---------------------|
 | **`nuc_documento`** (`K5`) | **Cualquier archivo**: vouchers, contratos, DNI, constancias. Se cuelga de un registro por `RefRegistro`, guarda su hash para detectar duplicados, se marca si es sensible y no se puede borrar antes de `conservar_hasta`. La evidencia de una tarea es un documento con `ref_tipo = 'nuc.tarea'`. | A.1.3; `NUC-RNF-13`; `NUC-I-12`; `NUC-RN-29` | `conservar_hasta >= cierre del ejercicio + 10 años` para documentos financieros. |
 | **`nuc_tarea`** (`K6`) | **Encargo simple entre personas**, con responsable y vencimiento. Solo la cierra quien la asignó o el Dueño, nunca el propio responsable. | A.1.3; `NUC-P-19`; `NUC-RN-28`; `NUC-I-09` | `cerrada_por <> responsable_id`. |
-| **`nuc_regla_aprobacion`** (`K6`) `[PROPUESTO]` como tabla | **Cuándo un egreso necesita permiso del Dueño**, por tipo de operación y monto (en el piloto, todo egreso). §2.4 la lista en `K6`; A.1.3 no la dibuja. | §2.4 (`K6`); `NUC-CU-11`; `NUC-RN-15` | Por negocio. |
+| **`nuc_regla_aprobacion`** (`K6`) `[PROPUESTO]` como tabla | **Cuándo un egreso necesita permiso del Dueño**, por tipo de operación y monto (en el piloto, todo egreso). §2.4 la lista en `K6`; A.1.3 no la dibuja. | §2.4 (`K6`); `NUC-CU-11`; `NUC-RN-15` | Por negocio; `moneda` `[PROPUESTO]`: el umbral se compara solo con operaciones de su misma moneda (`MOD-D-13`). |
 | **`nuc_solicitud_aprobacion`** (`K6`) | **El pedido concreto de aprobación**: la analista pide aprobar un gasto de S/ 800 y el Dueño lo aprueba o lo rechaza. Al aprobarse, `K6` invoca a `K4` para registrar el egreso. | A.1.3; `NUC-CU-11`; `NUC-I-10` | `aprobador_id <> solicitante_id`. |
 | **`nuc_mensaje`** (`K6`) | **Comentario anclado a un registro**, con registro de quién lo leyó. | A.1.3; `NUC-RF-06`; `NUC-P-13` | Mensajería auditada: no se edita. |
 | **`nuc_regla_alerta`** (`K7`) | **Cuándo avisar**: qué evento o condición, con cuántos días de anticipación, por qué canales y tras cuántos días escalar al Dueño. | A.1.3; `NUC-RF-07`; `NUC-P-14` | Los umbrales son configurables, no fijos en código (`NUC-RN-25`). |
@@ -726,7 +727,7 @@ erDiagram
         VARCHAR objeto_ref_tipo "c1.unidad"
         UUID objeto_ref_id
         UUID centro_costo_id FK
-        VARCHAR moneda
+        VARCHAR moneda "PEN o USD; la heredan tarifas y cuotas"
         DATE fecha_inicio
         DATE fecha_fin "nulo si es continuo"
         SMALLINT dia_vencimiento "1 a 31"
@@ -765,7 +766,7 @@ erDiagram
         UUID negocio_id FK
         UUID concepto_id FK "UK con vigente_desde"
         NUMERIC_14_2 monto "CHECK mayor que 0"
-        VARCHAR moneda
+        VARCHAR moneda "la de su contrato"
         DATE vigente_desde
         VARCHAR motivo
         UUID documento_sustento_id FK
@@ -903,10 +904,25 @@ propia tabla.
 
 ### 5.4 Precisión monetaria
 
-Todo monto es `NUMERIC(14,2)` y todo tipo de cambio o factor `NUMERIC(10,6)`; nunca `float`, `double` ni `REAL`. El
+Todo monto es `NUMERIC(14,2)` y todo ~~tipo de cambio o~~ factor `NUMERIC(10,6)`; nunca `float`, `double` ni `REAL`. El
 redondeo es `HALF_UP` a 2 decimales por moneda (`NUC-RNF-10`, `NUC-I-14`). Cada registro con dinero guarda su
-`moneda`, y los que pueden estar en una moneda distinta de la base del negocio guardan además su `tipo_cambio`
-(`NUC-D-11`).
+`moneda`~~, y los que pueden estar en una moneda distinta de la base del negocio guardan además su `tipo_cambio`
+(`NUC-D-11`)~~.
+
+### 5.5 Soles y dólares nunca se mezclan
+
+La moneda es la **unidad de medida** del monto: `100.00` no dice nada sin saber si son soles o dólares, igual que `100`
+no dice nada sin saber si son metros o kilos. Dos montos en unidades distintas no se suman, así que el modelo no guarda
+tipo de cambio y **nunca convierte** (`MOD-D-12`). El análisis completo del atributo está en el
+[diccionario semántico-ontológico, §3.3](03-diccionario-semantico-ontologico-nucleo.md#33-moneda-la-unidad-de-medida-del-monto).
+
+| Regla | Dónde se garantiza |
+|-------|--------------------|
+| Una cuenta tiene **una sola moneda** y no la cambia nunca. | `nuc_cuenta.moneda`, `CHECK (moneda IN ('PEN','USD'))` y trigger anti-cambio. |
+| La moneda viaja sin cambiar por toda la cadena: tarifa → obligación → aplicación ← pago → movimiento → cuenta. | Triggers: `obligacion.moneda = tarifa.moneda`; `pago.moneda = cuenta.moneda`; la aplicación exige `pago.moneda = obligacion.moneda`; `movimiento.moneda = cuenta.moneda`. |
+| Un pago en dólares no cancela una deuda en soles, ni al revés. | Trigger de `nuc_aplicacion`. |
+| Las transferencias solo van entre cuentas de la **misma moneda**. No hay transferencia S/ ↔ US$. Cómo anotar un cambio hecho fuera del sistema (por ejemplo, en una casa de cambio) sin que infle el P&L queda pendiente para el equipo (`MOD-D-12`). | Par de `transferencia` con la misma moneda y suma `0.00`. |
+| Saldos, tablero, Holding View y P&L muestran **un total por moneda**. No existe un gran total que sume soles con dólares. | Toda consulta agrupa por `moneda` (`GROUP BY moneda`). |
 
 ---
 
@@ -928,6 +944,8 @@ Origen: `[PROPUESTO]`, a validar por el equipo en la revisión del PR.
 | `MOD-D-09` | `Tarea → Documento` como relación directa | El documento apunta a la tarea con `ref_tipo = 'nuc.tarea'` | Reutiliza `RefRegistro` (`NUC-D-13`) en lugar de una FK especial. |
 | `MOD-D-10` | `ReglaAprobacion` y `TrabajoProgramado` no dibujados en A.1.3 | Tablas `nuc_regla_aprobacion` y `nuc_trabajo_programado` | §2.4 las lista y `NUC-CU-11` / `NUC-CU-20` las usan. |
 | `MOD-D-11` | Objetivo mensual del negocio sin entidad | Parámetro con vigencia en `nuc_parametro` | El SRS lo trata como parámetro ("meta mensual", caso de uso de parámetros de `K9`). |
+| `MOD-D-12` `[EQUIPO — 02/Ene/2027]` | `Organizacion.moneda_consolidacion`; `Pago.tipo_cambio` y `Movimiento.tipo_cambio` (`NUC-D-11`); transferencias entre monedas convertidas (`NUC-I-08`) | **Sin tipo de cambio en ninguna tabla.** Una cuenta tiene una sola moneda, fija; pago, aplicación y movimiento llevan la moneda de su cuenta y de su obligación; los totales salen por moneda. `moneda_base` del negocio queda solo como valor por defecto. | Decisión del equipo: el tipo de cambio varía y un negocio que trabaja en soles cobra en soles; convertir daría cifras que dependen del día elegido. Sigue la línea del módulo de inversiones (`INV-D-08`). Pendiente: cómo anotar un cambio de moneda hecho fuera del sistema. |
+| `MOD-D-13` | `LoteVerificacion.monto_declarado` y `ReglaAprobacion.monto_desde` sin moneda | Columna `moneda` `[PROPUESTO]` en `nuc_lote_verificacion` y en `nuc_regla_aprobacion` | Resultado del análisis semántico ([doc 03, §3.3](03-diccionario-semantico-ontologico-nucleo.md#33-moneda-la-unidad-de-medida-del-monto)): un monto sin moneda es una cantidad sin unidad y no se puede comparar. Donde la moneda se deduce de otra tabla (`monto_aplicado`, `monto_emitido`), no se agrega columna. |
 
 ---
 

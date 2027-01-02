@@ -5,6 +5,7 @@
 | **Documento** | `MOD-NUC-02` |
 | **Versión** | 1.0 |
 | **Fecha** | 2026-12-31 |
+| **Issue** | `FIN-7` |
 | **Alcance** | Ciclos de vida de las entidades con estado y flujos principales del núcleo (`nuc_`) y del motor (`mcr_`) |
 | **Fuentes normativas** | [SRS del Núcleo](../02-srs/01-srs-nucleo-saas.md) §3.2 (diagramas de estado y casos de uso) y [Especificación del Motor](../02-srs/02-especificacion-motor-cobro-recurrente.md) §3.1, §5.2 |
 | **Documento complementario** | [01. Modelo de dominio y ERD](01-modelo-dominio-y-erd-nucleo.md) |
@@ -279,10 +280,10 @@ flowchart TD
     A(["Inicio: el inquilino envía su voucher"]) --> B["Analista sube el voucher a nuc_documento y se calcula su hash"]
     B --> C{"¿El hash ya existe en la organización?"}
     C -- Sí --> D["Advierte posible duplicado (no bloquea)"]
-    C -- No --> E["Registra nuc_pago PorVerificar con cuenta, monto, moneda y tipo_imputacion"]
+    C -- No --> E["Registra nuc_pago PorVerificar con cuenta, monto y tipo_imputacion; la moneda es la de la cuenta (MOD-D-12)"]
     D --> E
     E --> F{"¿Tipo de imputación?"}
-    F -- aplicacion_obligaciones --> G["Inserta nuc_aplicacion por cada deuda; la suma no supera el monto (NUC-I-02)"]
+    F -- aplicacion_obligaciones --> G["Inserta nuc_aplicacion por cada deuda de la misma moneda; la suma no supera el monto (NUC-I-02)"]
     F -- cobro_directo --> H["Exige categoría y centro de costo en el pago"]
     F -- saldo_a_favor --> I["Deja el monto como crédito pendiente"]
     G --> J["Agrupa el pago en un nuc_lote_verificacion"]

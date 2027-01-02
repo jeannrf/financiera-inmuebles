@@ -86,7 +86,7 @@ Para evitar la contaminación del núcleo con reglas particulares de un rubro o 
 | Contratos recurrentes, tarifas vigentes por contrato, incrementos programados y generación mensual periódica | **Capa 2:** [Especificación del Motor de Cobro Recurrente](./02-especificacion-motor-cobro-recurrente.md) | Reutilizable en `C1`, `C3`, `C4` y `C5`, pero innecesario para comercio minorista puro (`C6`) o intermediación puntual (`C2`). |
 | Motores futuros (CRM/pipelines, Agenda sin choques, Tareas e hitos de proyecto, Inventario/Kardex, Comisiones) | **Capa 2:** futuras especificaciones de motor | Se activan solo en los clústeres que los requieren. |
 | Inmuebles, departamentos/puestos/cocheras, submedidores, prorrateo de servicios, cronograma de limpieza, autovalúo, estudio de mercado, depreciación por m² y cálculo de 1ra categoría | **Capa 3:** Paquete `C1 Activos y Alquileres` (`docs/clusters/cluster-1-.../02-srs/`) | Lógica propia de administración de activos físicos; se conecta al núcleo vía `E1`–`E7`. |
-| Portafolio financiero, depósitos a plazo, compra/venta BVL, dividendos, tipo de cambio de inversión y cálculo de 2da categoría | **Módulo extra:** `modulos/inversiones-y-liquidez/` | Complemento financiero transversal de cualquier dueño (`NUC-Q-01`), fuera del núcleo base. |
+| Portafolio financiero, depósitos a plazo, compra/venta BVL, dividendos, ~~tipo de cambio de inversión~~ y cálculo de 2da categoría | **Módulo extra:** `modulos/inversiones-y-liquidez/` | Complemento financiero transversal de cualquier dueño (`NUC-Q-01`), fuera del núcleo base. |
 | Dossier judicial de desalojo (`C1-RF-51`) | **Descartado** | Confirmado el 13/Nov/2026 con el piloto: el desalojo se gestiona fuera del sistema. |
 | Valorización inmobiliaria por índice UIT (`C1-RF-45`) | **Descartado en C1** | Confirmado en Ronda 2 (`C1-Q-62`, 24/Nov/2026): la UIT no se usa para tasación inmobiliaria; en el núcleo (`K9`) permanece únicamente como parámetro tributario general. |
 | Declaración automática de impuestos ante SUNAT | **Fuera de alcance** (`NUC-RN-26`) | El sistema calcula y reporta impuestos para apoyo de gestión; la declaración formal la realiza el contador fuera de la plataforma. |
@@ -416,7 +416,7 @@ flowchart TB
 2. **Incremento 2 (Directorio y cobranza mínima):** `K3`, `K5`, `K4` básico (`Obligacion`, `Pago`, `ComprobantePago`, `Movimiento`).
 3. **Incremento 3 (Planificación y avisos):** `K7` (bandeja de alertas, correo SMTP, planificador diario) + contrato `E1`/`E6`.
 4. **Incremento 4 (Colaboración y tesorería):** `K4` egresos, aprobación de gastos y cierre parcial; `K6` tareas básicas (`NUC-RF-40`–`42`) y mensajería anclada.
-5. **Incremento 5 (Tablero, cierre integral y consolidación):** `K4` lotes por cierre de caja (con arqueo ciego), fondos de terceros, multimoneda, conciliación y recuperación de incobrables en período abierto; `K8` Holding View, P&L y gráficos de evolución.
+5. **Incremento 5 (Tablero, cierre integral y consolidación):** `K4` lotes por cierre de caja (con arqueo ciego), fondos de terceros, multimoneda sin conversión (`MOD-D-12`), conciliación y recuperación de incobrables en período abierto; `K8` Holding View, P&L y gráficos de evolución.
 
 ---
 
@@ -943,13 +943,13 @@ Criterio de aceptación:
 ##### Casos de uso clave de `K4`
 
 - **`NUC-CU-08`: Registrar obligación manual (Etapa 1)** — Dueño o Analista emite `Obligacion` (`por_cobrar` o `por_pagar`) con contacto, concepto, monto `> 0`, moneda, fecha de vencimiento, categoría y centro de costo (`RefRegistro`).
-- **`NUC-CU-09`: Registrar pago con comprobante, cuenta e imputación (Etapa 1)** — Operador o Dueño selecciona `cuenta_id` (caja/banco destino u origen), contacto, monto, moneda (`tipo_cambio = 1.000000` si coincide con `negocio.moneda_base`, o TC de la operación si difiere), fecha real, medio de pago y `tipo_imputacion` (`aplicacion_obligaciones` | `cobro_directo` | `saldo_a_favor`), adjuntando `ComprobantePago`. En `aplicacion_obligaciones` imputa a `1..*` obligaciones (parcial o múltiplo; todo excedente no aplicado queda marcado explícitamente como `saldo_a_favor` sin confundirse con venta al contado). En `cobro_directo` (venta al contado con `0` aplicaciones) registra obligatoriamente `categoria_id` y `centro_costo_id` en el `Pago`. El sistema valida `Σ aplicaciones <= pago.monto` (`NUC-I-02`), calcula hash SHA-256 para advertir duplicados (`C1-RF-30`) y crea el `Pago` en estado `Por verificar` dentro de un `LoteVerificacion` (`E4`).
+- **`NUC-CU-09`: Registrar pago con comprobante, cuenta e imputación (Etapa 1)** — Operador o Dueño selecciona `cuenta_id` (caja/banco destino u origen), contacto, monto, moneda ~~(`tipo_cambio = 1.000000` si coincide con `negocio.moneda_base`, o TC de la operación si difiere)~~ (la de la cuenta elegida; sin tipo de cambio, `MOD-D-12`), fecha real, medio de pago y `tipo_imputacion` (`aplicacion_obligaciones` | `cobro_directo` | `saldo_a_favor`), adjuntando `ComprobantePago`. En `aplicacion_obligaciones` imputa a `1..*` obligaciones (parcial o múltiplo; todo excedente no aplicado queda marcado explícitamente como `saldo_a_favor` sin confundirse con venta al contado). En `cobro_directo` (venta al contado con `0` aplicaciones) registra obligatoriamente `categoria_id` y `centro_costo_id` en el `Pago`. El sistema valida `Σ aplicaciones <= pago.monto` (`NUC-I-02`), calcula hash SHA-256 para advertir duplicados (`C1-RF-30`) y crea el `Pago` en estado `Por verificar` dentro de un `LoteVerificacion` (`E4`).
 - **`NUC-CU-10`: Verificar lote de pagos y generar movimientos (Etapa 1–2)** — Persona con permiso `finanzas.verificar_pago` revisa el comprobante individual (`por_pago`) o el arqueo de turno (`por_cierre_de_caja`, con arqueo ciego si el operador carece de `finanzas.ver_totales`). Al confirmar: (1) valida separación de funciones (`verificado_por != registrado_por`, salvo `E4.permitir_autoverificacion: true`, `NUC-I-15`); (2) exige que el `Periodo` correspondiente esté `Abierto` (`NUC-I-05`); (3) cambia el lote y sus pagos a `Verificado`; (4) inserta **un `Movimiento` por cada `Aplicacion` verificada** (heredando `categoria_id` y `centro_costo_id` de cada `Obligacion`, enlazado vía `aplicacion_id`, usando `pago.cuenta_id`) — si es `cobro_directo`, inserta `1` `Movimiento` con `categoria_id` y `centro_costo_id` del `Pago`, y si queda excedente `saldo_a_favor`, lo asienta en cuenta como crédito pendiente de aplicación (`clase = saldo_a_favor` sin `categoria_id` hasta aplicarse, o categoría de anticipos si se pacta); (5) actualiza saldo confirmado y estado de cada `Obligacion` aplicada (`Parcial` o `Pagada`); (6) persiste `NUC-EV-09` (`pago.verificado`) y `NUC-EV-07` en `nuc_outbox_evento`.
 - **`NUC-CU-11`: Registrar egreso operativo con evaluación de aprobación (Etapa 1–2)** — Operador registra solicitud de gasto con monto, `categoria_id`, `centro_costo_id` y sustento. Para mantener el grafo acíclico (`K6 -> K4`), `K6 Colaboración` evalúa `ReglaAprobacion` y, si aplica (`NUC-RN-15`, en piloto `monto >= 0`), gestiona `SolicitudAprobacion` al `Dueño`; solo tras aprobación (o si el puerto de autorización confirma exención) se invoca a `K4` para registrar la obligación/pago de egreso y generar el `Movimiento`.
-- **`NUC-CU-12`: Gestionar cuentas, transferencias y conciliación (Etapa 2)** — Dueño administra cuentas (`caja`, `banco`, `billetera`, `inversion`), registra transferencias entre cuentas (exactamente 2 movimientos enlazados por `transferencia_par_id`: en misma moneda suman `0.00`, y entre cuentas de distinta moneda —ej. Caja `PEN` a Banco `USD`— registran el `tipo_cambio` pactado de modo que sus equivalentes en moneda base sumen `0.00`, excluidos del P&L, `NUC-I-08`) y concilia saldos bancarios con extractos.
+- **`NUC-CU-12`: Gestionar cuentas, transferencias y conciliación (Etapa 2)** — Dueño administra cuentas (`caja`, `banco`, `billetera`, `inversion`), registra transferencias entre cuentas (exactamente 2 movimientos enlazados por `transferencia_par_id`: en misma moneda suman `0.00`~~, y entre cuentas de distinta moneda —ej. Caja `PEN` a Banco `USD`— registran el `tipo_cambio` pactado de modo que sus equivalentes en moneda base sumen `0.00`~~; solo se permiten entre cuentas de la misma moneda (`MOD-D-12`), excluidos del P&L, `NUC-I-08`) y concilia saldos bancarios con extractos.
 - **`NUC-CU-13`: Registrar, aplicar o devolver fondos de terceros (Etapa 2)** — Dueño registra dinero recibido por cuenta ajena (garantía de alquiler, prima de corretaje, gasto suplido) como `FondoTerceros` con clase de movimiento `fondo_terceros` sin categoría de P&L (`NUC-D-09`, `NUC-I-07`), permitiendo luego devolverlo o aplicarlo formalmente a una deuda mediante asiento documentado.
 - **`NUC-CU-14`: Apertura automática y cierre mensual definitivo de período (Etapa 2)** — El **planificador diario (`K7`)** abre automáticamente el `Periodo` del nuevo mes en estado `Abierto` el día 1 de cada mes por negocio (o se crea bajo demanda al primer movimiento del mes); **pueden coexistir varios períodos en estado `Abierto`** (ej. operar noviembre mientras octubre termina de conciliarse). Cuando el Dueño solicita el cierre de un `Periodo`, el sistema pasa a `En cierre`, ejecuta reglas del núcleo (sin pagos `Por verificar` del mes) más todas las condiciones `E3` de paquetes activos. Si todas aprueban (`NUC-I-11`), sella `Cerrado` de forma definitiva (`NUC-EV-13`). *Recuperación posterior de incobrable:* si una deuda dada de baja en un mes ya `Cerrado` se cobra en un mes posterior, **no se reabre el período cerrado**; el cobro se registra en el período `Abierto` actual bajo la categoría *"Recuperación de incobrable"* enlazando vía `RefRegistro` a la obligación original (preservando intacto el P&L en base caja del mes cerrado).
-- **`NUC-CU-15`: Consultar P&L en base caja y estado de cuenta (Etapa 2)** — Dueño consulta ingresos y egresos verificados en `Movimiento` (excluyendo `transferencia` y `fondo_terceros`) agrupados por categoría, período, `centro_costo_id` o consolidado organizacional en `Organizacion.moneda_consolidacion` (`NUC-D-10`), mostrando en bloque separado el resumen de cuentas por cobrar y por pagar devengadas pendientes.
+- **`NUC-CU-15`: Consultar P&L en base caja y estado de cuenta (Etapa 2)** — Dueño consulta ingresos y egresos verificados en `Movimiento` (excluyendo `transferencia` y `fondo_terceros`) agrupados por categoría, período, `centro_costo_id` o consolidado organizacional ~~en `Organizacion.moneda_consolidacion`~~ con un total por moneda (`NUC-D-10`, `MOD-D-12`), mostrando en bloque separado el resumen de cuentas por cobrar y por pagar devengadas pendientes.
 
 ##### Diagramas de secuencia de procesos críticos de `K4`
 
@@ -1073,14 +1073,15 @@ ID:            NUC-RF-31
 Nombre:        Gestión unificada de cuentas por cobrar y cuentas por pagar (`Obligacion` y `Pago`)
 Contexto:      K4 Finanzas
 Prioridad:     M          Etapa: 1–2
-Origen:        [MAPEO] + [CONFIRMADO — P8] NUC-D-04, NUC-D-05, NUC-D-06
+Origen:        [MAPEO] + [CONFIRMADO — P8] NUC-D-04, NUC-D-05, NUC-D-06;
+               [EQUIPO] moneda del pago = moneda de la cuenta, sin tipo de cambio, MOD-D-12 (02/Ene/2027)
 Descripción:   Permitir registrar obligaciones `por_cobrar` y `por_pagar` (con `categoria_id` y `centro_costo_id`,
                manuales o vía `E1`) y registrar pagos `recibido` o `entregado` sobre una `cuenta_id` con
                comprobante adjunto, detección de hash duplicado, `tipo_imputacion` explícito
                (`aplicacion_obligaciones` | `cobro_directo` | `saldo_a_favor`) y verificación humana (`E4`).
                Al verificar un pago multi-obligación nace un `Movimiento` por cada `Aplicacion` heredando su
                categoría y centro de costo; eventuales excedentes quedan como `saldo_a_favor` (`NUC-I-03`).
-               Cuando la moneda coincide con `negocio.moneda_base`, `tipo_cambio = 1.000000`.
+               El pago toma la moneda de su cuenta y solo se aplica a obligaciones de esa misma moneda.
 Reglas:        NUC-RN-01, NUC-RN-02, NUC-RN-04, NUC-RN-11
 Invariantes:   NUC-I-02, NUC-I-03, NUC-I-04, NUC-I-05, NUC-I-14, NUC-I-15
 Casos de uso:  NUC-CU-08, NUC-CU-09, NUC-CU-10
@@ -1095,11 +1096,11 @@ ID:            NUC-RF-32
 Nombre:        Gestión de cuentas de caja, bancos y billeteras con transferencias y conciliación
 Contexto:      K4 Finanzas
 Prioridad:     S          Etapa: 2
-Origen:        [MAPEO] NUC-D-07, NUC-D-11
-Descripción:   Permitir definir cuentas de tesorería (`caja`, `banco`, `billetera`, `inversion`) con su
-               moneda, consultar saldos calculados desde `Movimiento`, registrar transferencias entre
-               cuentas en misma o distinta moneda (pares compensatorios enlazados que cuadran a cero en
-               moneda base con tipo de cambio explícito) y ejecutar conciliación periódica contra extractos.
+Origen:        [MAPEO] NUC-D-07, NUC-D-11; [EQUIPO] una moneda por cuenta, MOD-D-12 (02/Ene/2027)
+Descripción:   Permitir definir cuentas de tesorería (`caja`, `banco`, `billetera`, `inversion`), cada una
+               en una sola moneda fija, consultar saldos calculados desde `Movimiento`, registrar
+               transferencias entre cuentas de la misma moneda (pares compensatorios enlazados que suman
+               `0.00`; no hay transferencias entre monedas) y ejecutar conciliación periódica contra extractos.
 Reglas:        NUC-RN-01, NUC-RN-12, NUC-RN-30
 Invariantes:   NUC-I-05, NUC-I-06, NUC-I-08, NUC-I-14
 Casos de uso:  NUC-CU-12
@@ -1114,10 +1115,11 @@ ID:            NUC-RF-33
 Nombre:        Estado de Resultados (P&L) gerencial en base caja por negocio, centro de costo y consolidado
 Contexto:      K4 Finanzas / K8 Tablero y Reportes
 Prioridad:     S          Etapa: 2
-Origen:        [MAPEO] + [CONFIRMADO — NUC-Q-26] NUC-D-10, NUC-Q-15, NUC-Q-34
+Origen:        [MAPEO] + [CONFIRMADO — NUC-Q-26] NUC-D-10, NUC-Q-15, NUC-Q-34;
+               [EQUIPO] un total por moneda, sin conversión, MOD-D-12 (02/Ene/2027)
 Descripción:   Generar el P&L mensual y anual sobre base de caja (sumando únicamente movimientos
-               verificados de clase `ingreso` y `egreso`, convirtiendo monedas según tipo de cambio
-               registrado en cada operación), desagregable por categoría y centro de costo, y consolidado
+               verificados de clase `ingreso` y `egreso`, con un resultado por moneda y sin convertir
+               entre monedas), desagregable por categoría y centro de costo, y consolidado por moneda
                para todos los negocios de la organización, mostrando en sección informativa separada las
                cuentas por cobrar y por pagar pendientes del período. Acceso exclusivo con `finanzas.ver_totales`.
 Reglas:        NUC-RN-12, NUC-RN-27, NUC-RN-30
@@ -1633,11 +1635,11 @@ ID:            NUC-RF-45
 Nombre:        Gráfico de barras de evolución de ingresos, egresos y resultado por período
 Contexto:      K8 Tablero y Reportes
 Prioridad:     S          Etapa: 2
-Origen:        [CONFIRMADO — PPT cliente] NUC-D-10
+Origen:        [CONFIRMADO — PPT cliente] NUC-D-10; [EQUIPO] series por moneda, MOD-D-12 (02/Ene/2027)
 Descripción:   Presentar un gráfico comparativo de barras por períodos mensuales o anuales mostrando
                ingresos cobrados, egresos pagados y resultado neto en base caja, filtrable por negocio
-               individual o consolidado de toda la organización (respetando conversión cambiaria histórica
-               cuando haya negocios multimoneda). Exclusivo para usuarios con `finanzas.ver_totales`.
+               individual o consolidado de toda la organización (una serie por moneda: soles y dólares
+               nunca se suman). Exclusivo para usuarios con `finanzas.ver_totales`.
 Reglas:        NUC-RN-12, NUC-RN-27, NUC-RN-30
 Invariantes:   NUC-I-01, NUC-I-07, NUC-I-14
 Casos de uso:  NUC-CU-22
@@ -1724,7 +1726,7 @@ Agrupados en las 5 categorías normativas del núcleo, cada requerimiento define
 | ID | Etapa | Requerimiento y especificación normativa | Métrica objetiva | Método de verificación |
 |----|:-----:|------------------------------------------|------------------|------------------------|
 | **`NUC-RNF-03`** | **E1** | **Inmutabilidad histórica y bloqueo de períodos:** Registros históricos de tarifas, movimientos verificados, auditoría y períodos cerrados no admiten edición ni borrado destructivo (`NUC-RN-01`, `NUC-RN-11`). | `0` operaciones `UPDATE` de importe o `DELETE` permitidas sobre `nuc_movimiento` y `Cerrado`; `100 %` de excepciones auditadas. | Pruebas en CI intentando mutar/borrar movimientos verificados o insertar en período cerrado (`S07`) validando rechazo de dominio y trigger SQL. |
-| **`NUC-RNF-10`** | **E1** | **Precisión aritmética monetaria:** Todos los importes y tipos de cambio emplean tipo decimal exacto (`NUMERIC(14,2)` para montos, `NUMERIC(10,6)` para tipos de cambio/factores), prohibiendo `float`/`double`/`REAL`, con redondeo `HALF_UP` a 2 decimales por moneda. | Error de redondeo acumulado `= 0.00` en sumas, aplicaciones parciales, transferencias y prorrateos. | Pruebas unitarias de aritmética monetaria con casos borde (fracciones periódicas, pagos parciales y conversión PEN/USD). |
+| **`NUC-RNF-10`** | **E1** | **Precisión aritmética monetaria:** Todos los importes ~~y tipos de cambio~~ y factores emplean tipo decimal exacto (`NUMERIC(14,2)` para montos, `NUMERIC(10,6)` para ~~tipos de cambio/~~factores; no hay tipo de cambio, `MOD-D-12`), prohibiendo `float`/`double`/`REAL`, con redondeo `HALF_UP` a 2 decimales por moneda. | Error de redondeo acumulado `= 0.00` en sumas, aplicaciones parciales, transferencias y prorrateos. | Pruebas unitarias de aritmética monetaria con casos borde (fracciones periódicas, pagos parciales y conversión PEN/USD). |
 | **`NUC-RNF-20`** | **E3** (parcial CSV en E2) | **Portabilidad de datos en formatos abiertos:** El cliente puede exportar íntegramente sus registros estructurados y archivos adjuntos sin bloqueo propietario (`NUC-RF-20`). | Exportación completa en CSV/JSON UTF-8 + archivos originales + manifiesto SHA-256 en `< 60 s` para organizaciones estándar (`<= 500` unidades). | Prueba automatizada de exportación e integridad de hashes sobre dataset sintético. |
 | **`NUC-RNF-22`** | **E1** | **Retención legal de 10 años:** Toda información con valor contable y tributario (ingresos, egresos, comprobantes, vouchers, reportes fiscales/P&L) se conserva mínimo **10 años** (`conservar_hasta`) y no puede eliminarse físicamente antes de ese plazo, aun tras la baja del negocio (`NUC-RN-29`, `NUC-Q-28`). | `0` registros financieros/tributarios eliminables físicamente antes de `cierre_ejercicio + 10 años`. | Prueba automatizada intentando depuración física en `NUC-P-18` antes de `conservar_hasta` verificando bloqueo a nivel de servicio y BD. |
 
@@ -1787,7 +1789,6 @@ classDiagram
     class Organizacion {
         +UUID id
         +String nombre
-        +String moneda_consolidacion
         +String estado
         +String suscripcion
     }
@@ -1913,7 +1914,6 @@ classDiagram
         +UUID centro_costo_id
         +Decimal monto
         +String moneda
-        +Decimal tipo_cambio
         +String medio
         +Date fecha_operacion
         +String estado
@@ -1952,7 +1952,6 @@ classDiagram
         +String clase
         +Decimal monto
         +String moneda
-        +Decimal tipo_cambio
         +UUID categoria_id
         +UUID centro_costo_id
         +UUID aplicacion_id
@@ -2092,7 +2091,7 @@ classDiagram
 | `NUC-D-08` | `Movimiento` de solo inserción corregible únicamente con reversas | Preserva historia intacta y permite corregir errores en período abierto sin alterar el pasado. |
 | `NUC-D-09` | `FondoTerceros` como clase de movimiento sin categoría de ingreso/egreso | Garantiza exclusión matemática del P&L (`NUC-RN-27`) por construcción de esquema. |
 | `NUC-D-10` | P&L gerencial calculado en base de caja (movimientos verificados) | Responde a la métrica real del negocio ("lo efectivamente cobrado"), con cartera pendiente informada aparte. |
-| `NUC-D-11` | Moneda base por negocio + moneda y tipo de cambio por operación | Soporta operación simultánea en soles (`PEN`) y dólares (`USD`) con historia cambiaria exacta. |
+| `NUC-D-11` | ~~Moneda base por negocio + moneda y tipo de cambio por operación~~ **Una moneda por cuenta, sin tipo de cambio** (`MOD-D-12`, 02/Ene/2027) | ~~Soporta operación simultánea en soles (`PEN`) y dólares (`USD`) con historia cambiaria exacta.~~ Soles (`PEN`) y dólares (`USD`) conviven en cuentas separadas; los totales salen por moneda y nunca se convierten. `moneda_base` queda solo como valor por defecto; `moneda_consolidacion` y `tipo_cambio` se retiraron de los diagramas de A.1. |
 | `NUC-D-12` | `Periodo` mensual independiente por negocio | Un negocio con retraso documental no bloquea el cierre de los demás negocios de la organización. |
 | `NUC-D-13` | `RefRegistro(tipo, id)` polimórfico | Ancla documentos, tareas, mensajes, alertas y centros de costo sin acoplar tablas del núcleo a paquetes. |
 | `NUC-D-14` | `Parametro` histórico con `vigente_desde` | Impide que un cambio de tasa/UIT/umbral altere cálculos retroactivos de meses ya cerrados. |
@@ -2143,7 +2142,7 @@ classDiagram
 | **`NUC-I-05`** | Un `Movimiento` solo puede insertarse en un `Periodo` cuyo estado sea `Abierto`. | Validación en servicio de dominio + verificación en BD. |
 | **`NUC-I-06`** | Un `Movimiento` nunca se modifica ni se elimina; puede revertirse **como máximo una vez** (`UNIQUE` parcial sobre `revierte_a`). | Trigger SQL anti-UPDATE/DELETE + índice único en `revierte_a`. |
 | **`NUC-I-07`** | Todo `Movimiento` de clase `fondo_terceros` o `transferencia` tiene `categoria_id IS NULL` y queda excluido del P&L. | `CHECK` en BD + filtro fijo en cálculo de P&L. |
-| **`NUC-I-08`** | Toda transferencia entre cuentas genera exactamente dos `Movimiento`s vinculados (`transferencia_par_id`): si comparten moneda, su suma algebraica es `0.00`; si son de distinta moneda (ej. `PEN` ↔ `USD`), sus equivalentes convertidos a la moneda base del negocio con el `tipo_cambio` pactado suman `0.00` (excluidos del P&L). | Transacción atómica en `NUC-CU-12`. |
+| **`NUC-I-08`** | Toda transferencia entre cuentas genera exactamente dos `Movimiento`s vinculados (`transferencia_par_id`): ambos tienen la misma moneda y su suma algebraica es `0.00`~~; si son de distinta moneda (ej. `PEN` ↔ `USD`), sus equivalentes convertidos a la moneda base del negocio con el `tipo_cambio` pactado suman `0.00`~~ (excluidos del P&L). No hay transferencias entre monedas (`MOD-D-12`). | Transacción atómica en `NUC-CU-12`. |
 | **`NUC-I-09`** | El `responsable_id` de una `Tarea` no puede ejecutar la aprobación de su propio cierre a `Cerrada`. | Validación en servidor (`usuario_actual != tarea.responsable_id`). |
 | **`NUC-I-10`** | El `solicitante_id` de una `SolicitudAprobacion` no puede resolver su propia solicitud. | Validación en servidor (`usuario_actual != solicitud.solicitante_id`). |
 | **`NUC-I-11`** | Un `Periodo` pasa a `Cerrado` únicamente si el 100 % de las validaciones del núcleo y de las extensiones `E3` activas retornan aprobado. | Orquestador transaccional en `NUC-CU-14`. |
@@ -2204,7 +2203,7 @@ classDiagram
 | **`S11`** | **Idempotencia de ronda diaria y reintento SMTP:** Se ejecuta el planificador 3 veces el mismo día con fallo temporal de SMTP en la primera ejecución. | Genera exactamente 1 obligación y 1 alerta por regla; reintenta correo hasta entrega o fallo registrado sin duplicar obligaciones. | `NUC-RF-07`, `08`, `NUC-RNF-09` |
 | **`S12`** | **Retención 10 años al dar de baja un negocio:** Dueño da de baja negocio en 2026 y solicita purga inmediata de vouchers y P&L de 2026. | Exportación completa exitosa; registros financieros/tributarios quedan bloqueados para borrado físico hasta `>= 2036-12-31`. | `NUC-RF-20`, `NUC-RNF-22`, `NUC-I-12` |
 | **`S13`** | **Caducidad y privilegio mínimo de acceso de soporte:** Dueño otorga acceso por 2 horas; agente lee diagnóstico pero intenta crear un pago o consultar 5 minutos después de vencer. | Lectura permitida y auditada durante las 2 h; escritura financiera y acceso post-expiración rechazados (`HTTP 403`). | `NUC-RF-19`, `NUC-I-13` |
-| **`S14`** | **Operación multimoneda con precisión decimal:** Obligación y pago en `USD` con `tipo_cambio = 3.745` en negocio con moneda base `PEN`, verificando redondeo y P&L consolidado. | Conversión usa `NUMERIC` sin error flotante, redondeando `HALF_UP` a 2 decimales y preservando el TC histórico de la operación. | `NUC-D-11`, `NUC-RNF-10`, `NUC-I-14` |
+| **`S14`** | **Operación multimoneda con precisión decimal:** ~~Obligación y pago en `USD` con `tipo_cambio = 3.745` en negocio con moneda base `PEN`, verificando redondeo y P&L consolidado.~~ Obligación, pago y movimiento en `USD` sobre una cuenta `USD` de un negocio con moneda base `PEN`; intento de aplicar ese pago a una deuda en `PEN`. | ~~Conversión usa `NUMERIC` sin error flotante, redondeando `HALF_UP` a 2 decimales y preservando el TC histórico de la operación.~~ Todo queda en `USD`, con `NUMERIC` y redondeo `HALF_UP`; la aplicación a la deuda en `PEN` se rechaza; el P&L muestra S/ y US$ por separado (`MOD-D-12`). | `NUC-D-11`, `NUC-RNF-10`, `NUC-I-14` |
 | **`S15`** | **Activación de nuevo paquete sin modificar `nucleo/`:** Ejecución de linter arquitectónico en CI y activación simulada de un paquete mock sobre el núcleo. | `0` imports de `nucleo/` hacia `motores/` o `paquetes/`; el negocio mock opera P&L y cierre sin tocar el núcleo. | `NUC-RF-14`, `NUC-RNF-15` |
 
 ---
@@ -2233,7 +2232,7 @@ classDiagram
 
 | ID | Punto por confirmar | Default aplicado hoy en SRS v1.0 | Cuándo y con quién se valida |
 |----|---------------------|-----------------------------------|------------------------------|
-| **`NUC-Q-34`** | Validación contable de P&L gerencial en base caja + cartera pendiente aparte (`NUC-Q-15`) y uso de tipo de cambio SUNAT (`INV-Q-43`). | P&L en base caja (`NUC-D-10`) + sección separada de pendientes + TC de operación configurable. | Consulta con contador antes de liberar Etapa 2. |
+| **`NUC-Q-34`** | Validación contable de P&L gerencial en base caja + cartera pendiente aparte (`NUC-Q-15`) ~~y uso de tipo de cambio SUNAT (`INV-Q-43`)~~. | P&L en base caja (`NUC-D-10`) + sección separada de pendientes ~~+ TC de operación configurable~~ + un resultado por moneda (`MOD-D-12`). | Consulta con contador antes de liberar Etapa 2. |
 | ~~`NUC-Q-35`~~ | ~~Reapertura de período cerrado vs. registro en período abierto.~~ | **Cerrada (30/Nov/2026):** sin reapertura; toda recuperación de incobrable se asienta en el período `Abierto` actual referenciando la obligación original (alinear `C1-RN-48` en `FIN-05`). | Cerrada en SRS v1.0. |
 | **`NUC-Q-36`** | Regla operativa ante pago en exceso / saldo a favor del contacto (`NUC-I-03`): aplicación automática al siguiente período vs. aplicación manual confirmada. | Saldo excedente permanece como saldo a favor (`NUC-I-03`) con aplicación explícita en `NUC-CU-09`. | Confirmar UX en prototipo con el cliente piloto. |
 | **`NUC-Q-37`** | Confirmación final de si algún cargo operativo adicional en futuras verticales restringe `finanzas.verificar_pago` solo a `Dueño`/supervisor. | En C1 piloto (`1.1-inmobiliaria`) se habilita para `Dueño` y `Analista`; configurable por plantilla (`E4`). | Confirmar al incorporar vertical 1.2 o Clúster 2+. |
