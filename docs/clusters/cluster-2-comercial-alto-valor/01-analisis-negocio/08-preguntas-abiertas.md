@@ -25,4 +25,4 @@
 | C2-Q-21 | 2.2 | ¿Cómo se pacta la consignación: comisión fija, porcentaje o precio mínimo? |
 | C2-Q-30 | 2.3 | ¿Mantenimiento e instalación los ejecuta el mismo equipo? Define si conviene usar C5 |
 | C2-Q-40 ⭐ | 2.4 | ¿Se factura el total del viaje o solo la comisión? Afecta el ingreso y los comprobantes (validar con contador) |
-| C2-Q-41 | 2.4 | ¿En qué monedas operan y cómo se fija el tipo de cambio? |
+| C2-Q-41 | 2.4 | ¿En qué monedas operan ~~y cómo se fija el tipo de cambio~~? *(El núcleo no convierte monedas, `MOD-D-12`.)* |
